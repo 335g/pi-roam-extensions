@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "g335g.bytheway",
+	"version": "0.1.0",
+	"title": "By the way",
+	"description": "A side space to ask questions about the session without changing it, then hand what you settled back to the session."
+}
