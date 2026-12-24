@@ -1,9 +1,21 @@
 # 基本的には全て管理しない
 *
 
-# 管理対象
+# ディレクトリだけは探索対象にする（中のファイルは下の許可パターンのみ管理）
+!*/
+
+# ルートの設定・ドキュメント
 !.gitignore
-!/packages/
+!/README.md
+!/package.json
+!/package-lock.json
+
+# 各プラグインのソースコード・設定・ドキュメント
+!/packages/**/*.ts
+!/packages/**/*.tsx
+!/packages/**/*.css
+!/packages/**/*.json
+!/packages/**/*.md
 
 # 明示的拒否
 node_modules/
