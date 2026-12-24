@@ -1,2 +1,10 @@
+# 基本的には全て管理しない
+*
+
+# 管理対象
+!.gitignore
+!/packages/
+
+# 明示的拒否
 node_modules/
 .DS_Store
