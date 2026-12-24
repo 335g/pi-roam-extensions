@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import type { Message } from "@earendil-works/pi-roam/v1/worker";
-import { busyOf, failureOf, lastAnswerText } from "../conversation.ts";
+import { busyOf, failureOf, lastAnswerText, sideMessagesOf } from "../conversation.ts";
 import { buildShapingPrompt, historyText, PERSPECTIVE_GUIDE } from "../shaping.ts";
 
 const messages: readonly Message[] = [
@@ -70,9 +70,13 @@ it("uses the person's own description for a custom perspective", () => {
 	assert.ok(prompt.includes("Perspective: List the risks only."));
 });
 
-function viewOf(input: { readonly live?: unknown; readonly entries?: readonly unknown[] }): ConversationView {
+function viewOf(input: {
+	readonly live?: unknown;
+	readonly entries?: readonly unknown[];
+	readonly id?: number;
+}): ConversationView {
 	return {
-		conversation: { id: 1 },
+		conversation: { id: input.id ?? 1 },
 		entries: (input.entries ?? []) as EntryRecord[],
 		docs: input.live === undefined ? {} : { "pi.live": input.live as never },
 	} as unknown as ConversationView;
@@ -91,6 +95,65 @@ function assistantEntry(text: string): unknown {
 		],
 	};
 }
+
+it("shows only the side conversation's own questions and answers, with the streaming answer at the end", () => {
+	const sender = '<sender kind="person" person="p1" name="Ann"/>';
+	const entries = [
+		{
+			id: 1,
+			conversationId: 99,
+			kind: "pi.harness.input",
+			model: [
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: sender },
+						{ type: "text", text: "Hi" },
+					],
+				},
+			],
+		},
+		assistantEntry("Main answer."),
+		{
+			id: 3,
+			conversationId: 7,
+			kind: "pi.harness.input",
+			model: [
+				{
+					role: "user",
+					content: [
+						{ type: "text", text: sender },
+						{ type: "text", text: "Why?" },
+					],
+				},
+			],
+		},
+		{
+			id: 4,
+			conversationId: 7,
+			kind: "pi.assistant",
+			model: [{ role: "assistant", content: [{ type: "text", text: "Because." }] }],
+		},
+	];
+	const shown = sideMessagesOf(viewOf({ entries, id: 7 }));
+	assert.deepEqual(shown, [
+		{ key: "e:3", role: "user", text: "Why?" },
+		{ key: "e:4", role: "assistant", text: "Because." },
+	]);
+
+	const streaming = sideMessagesOf(
+		viewOf({
+			entries,
+			id: 7,
+			live: {
+				generation: {
+					message: { role: "assistant", content: [{ type: "text", text: "Still writ" }] },
+				},
+			},
+		}),
+	);
+	assert.deepEqual(streaming.at(-1), { key: "live", role: "assistant", text: "Still writ", streaming: true });
+});
 
 it("reads busy, failure and the newest answer from a conversation view", () => {
 	const working = viewOf({ live: { run: { startedAt: 1 } }, entries: [] });

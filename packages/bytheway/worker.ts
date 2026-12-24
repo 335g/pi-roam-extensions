@@ -6,6 +6,7 @@
 
 import {
 	type Context,
+	contribute,
 	defineFacet,
 	type FacetHost,
 	forbidden,
@@ -19,13 +20,17 @@ import {
 	admitBySessionAccess,
 	CODEMODE_TOOL_NAME,
 	type Conversation,
+	defineExtension,
 	type EntryId,
 	type Extension,
 	type Harness,
+	hook,
 	LiveDoc,
 	type ToolRegistration,
+	ToolTask,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
+	HarnessPlugins,
 	type KnownSettings,
 	type OpenHarness,
 	SessionHarness,
@@ -34,13 +39,15 @@ import {
 import { type ShapeArgs, Space } from "./contract.ts";
 import { bythewayPlugin } from "./plugin.ts";
 import { buildShapingPrompt, historyText, SHAPER_INSTRUCTIONS, SIDE_INSTRUCTIONS } from "./shaping.ts";
+import { sideBashBlock } from "./side-bash.ts";
 
 /**
- * The tools a side conversation may call: `read` directly, the rest through code mode, all read-only. Names absent
- * from the registry (a plugin switched off) are simply not given.
+ * The tools a side conversation may call: `read` and `bash` directly, the rest through code mode, all read-only. Names
+ * absent from the registry (a plugin switched off) are simply not given.
  */
 const READ_ONLY_TOOLS: readonly string[] = [
 	"read",
+	"bash",
 	CODEMODE_TOOL_NAME,
 	"pi__context__tools__search",
 	"pi__context__tools__read",
@@ -50,12 +57,37 @@ const READ_ONLY_TOOLS: readonly string[] = [
 	"pi__things__workspace__workspaces",
 ];
 
+/**
+ * The session-wide bash gate: a bash call in a side conversation (its instructions are `SIDE_INSTRUCTIONS`) runs only
+ * a command `sideBashBlock` allows; every other conversation's bash passes untouched. The extension has no tools, so
+ * nothing of it reaches a conversation's tool list.
+ */
+const SIDE_BASH_GUARD = defineExtension({
+	name: bythewayPlugin.id("side-bash-guard"),
+	hooks: [
+		hook(ToolTask, {
+			beforeTool: async (call, api, context) => {
+				if (call.name !== "bash") return undefined;
+				const agent = await api.agent(context);
+				if (agent.instructions !== SIDE_INSTRUCTIONS) return undefined;
+				const command = (call.arguments as { readonly command?: unknown }).command;
+				if (typeof command !== "string") return undefined;
+				const blocked = sideBashBlock(command);
+				return blocked === undefined ? undefined : { block: blocked };
+			},
+		}),
+	],
+});
+
 export default defineFacet((host) => {
 	serveSpace(host);
 });
 
 /** Serves `Space` on `host`. */
 function serveSpace(host: FacetHost<PiRoamPrincipal>): void {
+	contribute(host, bythewayPlugin.id("side-bash-guard"), (self) => {
+		self.contribute(HarnessPlugins, [SIDE_BASH_GUARD]);
+	});
 	host.serve(
 		Space,
 		(_params, _principal, _admitted, self) => {

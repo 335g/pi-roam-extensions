@@ -25,6 +25,36 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.transcript {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.question {
+	align-self: flex-end;
+	max-inline-size: 85%;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.answer {
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
 .dock {
 	display: flex;
 	flex-direction: column;

@@ -3,7 +3,7 @@
 // so the side conversation's own transcript stays clean; the draft goes to the main conversation as the person's message.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -29,6 +29,7 @@ import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/ha
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	callAnswer,
 	ids,
 	owner as machineOwner,
 	type PagePerson,
@@ -41,6 +42,7 @@ import {
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { Space } from "../contract.ts";
 import { assistantTextOf } from "../conversation.ts";
+import { SIDE_INSTRUCTIONS } from "../shaping.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -106,8 +108,16 @@ beforeEach(async () => {
 			by: owner,
 			// The faux model picks its answer by the number of assistant messages in the conversation: the main
 			// conversation's first answer is [0]; the fork inherits one, so its answer is [1]; a fresh shaping
-			// conversation starts at [0] again.
-			script: ["Main answer.", "Because the cache is stale."],
+			// conversation starts at [0] again. The last four script answers are the side bash-gate test's: two main
+			// answers first, then the side conversation's blocked `rm`, its reply, its allowed `cat` and its reply.
+			script: [
+				"Main answer.",
+				"Because the cache is stale.",
+				callAnswer("bash", { command: "rm hello.txt" }),
+				"Refused.",
+				callAnswer("bash", { command: "cat hello.txt" }),
+				"Read it.",
+			],
 		},
 		context,
 	);
@@ -150,11 +160,90 @@ function hasAssistantText(view: unknown, text: string): boolean {
 	return entriesOf(view).some((entry) => assistantTextOf(entry) === text);
 }
 
+/** The tool results in `view`'s entries: each tool's name, whether it failed, and its text. */
+function toolResultsOf(view: unknown): readonly { tool: string; isError: boolean; text: string }[] {
+	const results: { tool: string; isError: boolean; text: string }[] = [];
+	for (const entry of entriesOf(view)) {
+		for (const message of entry.model ?? []) {
+			const shown = message as {
+				role?: string;
+				toolName?: string;
+				isError?: boolean;
+				content?: string | readonly { text?: string }[];
+			};
+			if (shown.role !== "toolResult") continue;
+			const text =
+				typeof shown.content === "string"
+					? shown.content
+					: (shown.content ?? []).map((part) => part.text ?? "").join("");
+			results.push({ tool: shown.toolName ?? "", isError: shown.isError === true, text });
+		}
+	}
+	return results;
+}
+
 function containsText(view: unknown, text: string): boolean {
 	return entriesOf(view).some((entry) =>
 		(entry.model ?? []).some((message) => JSON.stringify(message.content).includes(text)),
 	);
 }
+
+it("runs side bash only for allowlisted read-only commands", async () => {
+	await writeFile(join(folder, "hello.txt"), "hello from the side\n");
+	const main = await mainConversation();
+	// Two main answers, so the fork inherits two assistant messages and the side's next script answer is index 2.
+	await asOwner(async (ctx) => {
+		const feed = await ctx.get(AgentConversation, { session, conversation: main });
+		const read = withTicks(feed, "read")!;
+		await withTicks(feed, "send")!.submit({ parts: ["Hi"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		await until(read.view, (now) => hasAssistantText(now, "Main answer."), within("the main answer", ctx));
+		await withTicks(feed, "send")!.submit({ parts: ["Again"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		await until(
+			read.view,
+			(now) => hasAssistantText(now, "Because the cache is stale."),
+			within("the main's second answer", ctx),
+		);
+	});
+
+	const btw = await asOwner(async (ctx) => {
+		const space = await ctx.get(Space, { session });
+		return (await withTicks(space, "send")!.open({}, ctx)).conversation;
+	});
+
+	await asOwner(async (ctx) => {
+		const feed = await ctx.get(AgentConversation, { session, conversation: btw });
+		const read = withTicks(feed, "read")!;
+		await until(read.view, (now) => now !== null, within("the side view", ctx));
+
+		await withTicks(feed, "send")!.submit({ parts: ["Try rm"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		const refused = await until(
+			read.view,
+			(now) => hasAssistantText(now, "Refused."),
+			within("the refused answer", ctx),
+		);
+		const blocked = toolResultsOf(refused).find((result) => result.tool === "bash");
+		assert.ok(blocked, "the refused bash call has a result");
+		assert.equal(blocked.isError, true, "the refused command is an error result");
+		assert.ok(blocked.text.includes("allowlist"), blocked.text);
+		assert.equal(
+			(await readFile(join(folder, "hello.txt"), "utf8")).includes("hello from the side"),
+			true,
+			"the refused rm did not run",
+		);
+
+		await withTicks(feed, "send")!.submit({ parts: ["Try cat"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		const allowed = await until(
+			read.view,
+			(now) => hasAssistantText(now, "Read it."),
+			within("the allowed answer", ctx),
+		);
+		const bashResults = toolResultsOf(allowed).filter((result) => result.tool === "bash");
+		assert.equal(bashResults.length, 2, "both bash calls have results");
+		const cat = bashResults[1]!;
+		assert.equal(cat.isError, false, cat.text);
+		assert.ok(cat.text.includes("hello from the side"), cat.text);
+	});
+});
 
 it("keeps the side conversation out of the main one, shapes it separately, and sends the draft to main", async () => {
 	const main = await mainConversation();
@@ -186,10 +275,12 @@ it("keeps the side conversation out of the main one, shapes it separately, and s
 		const read = withTicks(feed, "read")!;
 		const forked = await until(read.view, (now) => now !== null, within("the side view", ctx));
 		assert.ok(containsText(forked, "Hi"), "the side conversation starts from the main conversation's context");
-		const sideAgent = (forked as ConversationView).docs["pi.agent"] as { tools?: string[] };
+		const sideAgent = (forked as ConversationView).docs["pi.agent"] as { tools?: string[]; instructions?: string };
 		assert.ok(sideAgent.tools?.includes("read"), "read is given");
+		assert.ok(sideAgent.tools?.includes("bash"), "bash is given, gated by the side bash guard");
 		assert.ok(sideAgent.tools?.includes("pi__docs__tools__read"), "read-only Pi tools are given");
-		for (const forbidden of ["write", "edit", "bash", "pi__things__workspace__remove"])
+		assert.equal(sideAgent.instructions, SIDE_INSTRUCTIONS, "the side instructions are the side space's own");
+		for (const forbidden of ["write", "edit", "handoff", "pi__things__workspace__remove"])
 			assert.equal(sideAgent.tools?.includes(forbidden), false, `${forbidden} is not given`);
 		await withTicks(feed, "send")!.submit(
 			{ parts: ["Why does the build fail?"], whenBusy: "steer", requestId: uuidv7() },

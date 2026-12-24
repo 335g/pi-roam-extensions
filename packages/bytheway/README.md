@@ -7,9 +7,11 @@ the main conversation.
 
 - **A composer button** (a speech-bubble icon beside Send) that opens the session's **By the way** side pane.
 - **The side pane**: a private conversation forked from the session's main conversation at its current state. It starts
-  on the session's own model and prompt, with read-only tools only (`read`, code mode with the docs, context and
-  things lookup tools); `write`, `edit` and `bash` are not given. Its questions and answers stay out of the main
-  transcript.
+  on the session's own model and prompt, with read-only tools only (`read`, a `bash` limited to single allowlisted
+  read-only programs such as `rg`, `fd`, `grep`, `find`, `ls` and `git`'s read-only subcommands, and code mode with
+  the docs, context and things lookup tools); `write` and `edit` are not given. Its questions and answers stay out of
+  the main transcript. The pane shows only the side space's own questions and answers: the inherited session history
+  stays in the side conversation's context, hidden from the pane.
 - **Hand to main…** in the pane: pick a perspective (conclusion and grounds, decision and reasons, open questions,
   rejected options, or your own), add your own view if you have one, and shape the side conversation into one message.
   The draft appears in an editable box; **Send to main** sends it to the main conversation as your own message (queued
@@ -29,6 +31,9 @@ the main conversation.
   session's side conversation in browser storage, so a reload returns to it.
 - The side conversation reads files on the machine and folder the session works in. Like the main agent's `read`, it
   can see anything that agent could read.
+- The side `bash` runs one simple command whose program is on the plugin's allowlist (`cat`, `fd`, `find`, `git`'s
+  read-only subcommands, `grep`, `head`, `jq`, `ls`, `rg`, `tail`); chained commands, redirections, substitutions and
+  flags that run another program or write a file are refused. It is a guardrail against accidents, not a sandbox.
 
 ## Develop
 

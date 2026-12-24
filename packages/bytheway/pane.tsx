@@ -2,6 +2,7 @@
 // hand-to-main form that shapes the side conversation into one message, shows it for editing, and sends it to the main
 // conversation as the person's own message.
 
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -17,10 +18,10 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type SidePartProps, Transcript, TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type SidePartProps, TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { type Perspective, Space } from "./contract.ts";
-import { busyOf, failureOf, lastAnswerText } from "./conversation.ts";
+import { busyOf, failureOf, lastAnswerText, sideMessagesOf } from "./conversation.ts";
 import { messages } from "./messages.ts";
 import { ByTheWaySpaceSlot } from "./own.web.ts";
 import styles from "./pane.module.css";
@@ -183,7 +184,7 @@ function SpaceBody({
 
 	return (
 		<div className={styles.pane}>
-			<Transcript conversation={conversation} session={session} />
+			<SideTranscript view={view} />
 			<TranscriptDock>
 				<div className={styles.dock}>
 					{mode === "hand" ? (
@@ -232,6 +233,54 @@ function SpaceBody({
 					)}
 				</div>
 			</TranscriptDock>
+		</div>
+	);
+}
+
+/**
+ * What the side pane shows of its conversation: the side space's own questions and answers, with the streaming answer
+ * at the end. The session's earlier history, forked into the conversation as context, stays out of the pane.
+ */
+function SideTranscript({ view }: { readonly view: ConversationView | null }) {
+	const { t } = useMessages(messages);
+	const list = useMemo(() => sideMessagesOf(view), [view]);
+	const scroller = useRef<HTMLDivElement>(null);
+	const follow = useRef(true);
+	useEffect(() => {
+		const element = scroller.current;
+		if (element !== null && follow.current && list.length > 0) element.scrollTop = element.scrollHeight;
+	}, [list]);
+	const onScroll = () => {
+		const element = scroller.current;
+		if (element !== null) {
+			follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 32;
+		}
+	};
+	if (list.length === 0) {
+		return (
+			<div className={styles.transcript} data-bytheway-transcript="">
+				<p className={styles.note}>{t("intro")}</p>
+			</div>
+		);
+	}
+	return (
+		<div className={styles.transcript} data-bytheway-transcript="" onScroll={onScroll} ref={scroller}>
+			{list.map((message) =>
+				message.role === "user" ? (
+					<div className={styles.question} data-bytheway-message="user" key={message.key}>
+						{message.text}
+					</div>
+				) : (
+					<div
+						className={styles.answer}
+						data-bytheway-message="assistant"
+						data-bytheway-streaming={message.streaming === true ? "" : undefined}
+						key={message.key}
+					>
+						<Markdown text={message.text} />
+					</div>
+				),
+			)}
 		</div>
 	);
 }
