@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "g335g.answer",
+	"version": "0.1.0",
+	"title": "Answer",
+	"description": "Extracts questions and decisions from the last AI comment, asks with recommended choices and free input, then sends the composed prompt to the main conversation.",
+	"requires": ["pi.transcript", "pi.sessions", "pi.harness"]
+}

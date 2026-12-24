@@ -5,6 +5,7 @@ Pi Roam plugins by 335g. Each folder under `packages/` is one plugin, built and 
 ## Plugins
 
 - [`packages/bytheway`](./packages/bytheway/README.md) — a side space to ask questions about a session without changing it, then hand what you settled back to the session.
+- [`packages/answer`](./packages/answer/README.md) — extracts questions and decisions from the last AI comment, asks with recommended choices and free input, then sends the composed prompt to the main conversation.
 
 ## Develop
 
