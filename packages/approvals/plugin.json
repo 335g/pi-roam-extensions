@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "g335g.approvals",
+	"version": "0.1.0",
+	"title": "Bash approvals",
+	"description": "Flexible bash rules and clear approval cards: allowed commands run at once, asked commands wait for a person, and denied commands never run.",
+	"icon": "lock"
+}
