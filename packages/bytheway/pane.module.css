@@ -1,0 +1,109 @@
+/* The By the way pane: its transcript, the small composer, and the hand-to-main form. Elanor's tokens only. */
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+	height: 100%;
+	contain: size;
+}
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.dock {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.textarea,
+.draft,
+.select {
+	box-sizing: border-box;
+	width: 100%;
+	min-inline-size: 0;
+	margin: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.textarea,
+.draft {
+	resize: vertical;
+}
+
+.draft {
+	min-block-size: 8rem;
+}
+
+.select {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: var(--semantic-dimension-space-padding-x-small);
+	background: var(--semantic-color-background-canvas);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.spacer {
+	flex: 1 1 auto;
+}
+
+.status {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.formRow {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}

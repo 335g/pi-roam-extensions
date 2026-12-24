@@ -1,6 +1,34 @@
 # By the way
 
-A side space to ask questions about the session without changing it, then hand what you settled back to the session.
+A side space to ask questions about the session without changing it, then shape what you settled into one message for
+the main conversation.
+
+## What it adds
+
+- **A composer button** (a speech-bubble icon beside Send) that opens the session's **By the way** side pane.
+- **The side pane**: a private conversation forked from the session's main conversation at its current state. It starts
+  on the session's own model and prompt, with read-only tools only (`read`, code mode with the docs, context and
+  things lookup tools); `write`, `edit` and `bash` are not given. Its questions and answers stay out of the main
+  transcript.
+- **Hand to main…** in the pane: pick a perspective (conclusion and grounds, decision and reasons, open questions,
+  rejected options, or your own), add your own view if you have one, and shape the side conversation into one message.
+  The draft appears in an editable box; **Send to main** sends it to the main conversation as your own message (queued
+  after the current run when the main agent is working). **Use the raw log** makes the draft from the side
+  conversation's own text without a model call.
+- **Discard** forgets the side conversation from the pane (and stops its run if one is under way). **Start asking** opens
+  a new one forked from the main conversation as it is then.
+
+## Rules
+
+- The side conversations are not registered on the session's agent thing: session lists, the subagents bar and the
+  session's reports do not carry them. They live in the session's own store (the session's worker), invisible to the
+  page and to the main agent.
+- Shaping runs in a separate, hidden conversation with no tools and no session prompt sections, so the shaping prompt
+  and its answer never appear in the side conversation's transcript.
+- A viewer (Read alone) cannot open a side space or ask; a Participant (Send) or above can. The pane remembers each
+  session's side conversation in browser storage, so a reload returns to it.
+- The side conversation reads files on the machine and folder the session works in. Like the main agent's `read`, it
+  can see anything that agent could read.
 
 ## Develop
 
