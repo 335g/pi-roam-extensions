@@ -1,12 +1,14 @@
-// The plugin on a session's worker: the summary control (`g335g.summary.summary`). `comments` lists the main
-// conversation's recent comments (AI answers, people's messages and chat messages, other senders) for the picker;
-// `find` resolves a comment from selected text or the newest comment, so a start comment can be set in advance;
-// `summarize` reads the comments from the chosen start comment through the newest one and starts a private,
-// ownerless conversation with no tools and no session prompt sections whose one job is to return their summary as
-// Markdown, keeping every speaker apart. While such a hidden conversation works, the session row's attention is
-// reported to the server (`SummaryWorking`), so the session list shows its working mark (spinner). None of the hidden
-// conversations is registered on the session's agent thing, so session lists, reports and the main transcript never
-// carry them.
+// The plugin on a session's worker: the summary control (`g335g.summary.summary`). Each person of the session has
+// their own start comment and summary conversation, kept in the session's `SummaryDoc` (a Session-scoped document) and
+// exposed on the remote as `mine` for the calling person only. `comments` lists the main conversation's recent
+// comments (AI answers, people's messages and chat messages, other senders) for the picker; `find` resolves a comment
+// from selected text or the newest comment; `setAnchor` tags the caller's start comment in advance (or clears it);
+// `summarize` reads the comments from a start comment — the one given, else the caller's tagged one, else the newest —
+// through the newest one and starts a private, ownerless conversation with no tools and no session prompt sections
+// whose one job is to return their summary as Markdown, keeping every speaker apart. While such a hidden conversation
+// works, the session row's attention is reported to the server (`SummaryWorking`), so the session list shows its
+// working mark (spinner). None of the hidden conversations is registered on the session's agent thing, so session
+// lists, reports and the main transcript never carry them.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -33,6 +35,8 @@ import {
 	GenerationTask,
 	hook,
 	LiveDoc,
+	type Observation,
+	type Observer,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -53,9 +57,10 @@ import {
 	rawCommentOf,
 	SUMMARIZER_INSTRUCTIONS,
 } from "./comments.ts";
-import { Summary, type SummaryComment, type SummaryStarted } from "./contract.ts";
+import { Summary, type SummaryComment, type SummaryMine, type SummaryStarted } from "./contract.ts";
 import { SummaryWorking } from "./own.ts";
 import { summaryPlugin } from "./plugin.ts";
+import { mineOf, sameMine, Store, SummaryDoc, type SummaryStore } from "./store.ts";
 
 /** How many entries one read of the conversation asks for (Durable's own page size). */
 const PAGE = 100;
@@ -111,11 +116,29 @@ export default defineFacet((host) => {
 			await untilAborted(ctx);
 		});
 	});
+	// One follower of the session's Summary document, shared by every person's Summary view.
+	host.serve(Store, (_params, self) => {
+		const harness = self.registry(SessionHarness);
+		const value = self.follow(harness, async (open: OpenHarness, observer: Observer<Readonly<SummaryStore>>, ctx) =>
+			observeSummaryStore(open, observer, ctx),
+		);
+		return { value };
+	});
 	host.serve(
 		Summary,
-		(_params, _principal, _admitted, self) => {
+		(_params, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const settings = self.registry(SessionSettings);
+			const person = principal?.kind === "person" ? principal.person : undefined;
+			const stored = self.get(Store, {});
+			// The caller's own row of the session's document: another person's change keeps this person's value.
+			let shown: SummaryMine | undefined;
+			const mine = self.derive([stored.value], ([value]) => {
+				const next = mineOf(value as Readonly<SummaryStore> | undefined, person);
+				if (shown !== undefined && sameMine(shown, next)) return shown;
+				shown = next;
+				return next;
+			});
 			const ready = async (ctx: Context): Promise<{ open: OpenHarness; settings: KnownSettings }> => {
 				const open = (await until(harness, (value) => value !== undefined, ctx))!;
 				await open.ready(ctx);
@@ -127,6 +150,7 @@ export default defineFacet((host) => {
 				return { open, settings: now };
 			};
 			return {
+				mine: () => mine,
 				comments: async ({ limit, before }, ctx) => {
 					const prepared = await ready(ctx);
 					return listComments(await mainConversation(prepared, ctx), limit ?? 30, before, ctx);
@@ -135,15 +159,72 @@ export default defineFacet((host) => {
 					const prepared = await ready(ctx);
 					return findComment(await mainConversation(prepared, ctx), text, ctx);
 				},
-				summarize: async ({ anchor }, ctx) => {
+				setAnchor: async ({ anchor }, ctx) => {
+					if (person === undefined) throw forbidden("summary: only a person has a start comment");
 					const prepared = await ready(ctx);
-					return summarize(prepared, await mainConversation(prepared, ctx), anchor, work, ctx);
+					let row: SummaryMine = { anchor, summary: null };
+					await prepared.open.durable.commit(async (tx) => {
+						const doc = await tx.doc(SummaryDoc);
+						const current = Object.hasOwn(doc.users, person) ? doc.users[person] : undefined;
+						const existing = current?.summary ?? null;
+						// The same start keeps its summary; another (or none) drops it.
+						const keep = anchor !== null && existing !== null && existing.anchor === anchor.entry;
+						row = { anchor, summary: keep ? existing : null };
+						doc.users[person] = row;
+					}, ctx);
+					return row;
+				},
+				summarize: async ({ anchor }, ctx) => {
+					if (person === undefined) throw forbidden("summary: only a person summarizes");
+					const prepared = await ready(ctx);
+					const main = await mainConversation(prepared, ctx);
+					// The start: the one given, else the caller's own tagged one, else the newest comment.
+					let from = anchor;
+					if (from === undefined) {
+						const doc = await prepared.open.durable.snapshot(SummaryDoc, ctx);
+						from = mineOf(doc, person).anchor?.entry;
+					}
+					const started = await summarizeFrom(prepared, main, from, work, ctx);
+					const row: SummaryMine = {
+						anchor: {
+							entry: started.anchor.entry,
+							speaker: started.anchor.speaker,
+							excerpt: started.anchor.excerpt,
+						},
+						summary: {
+							conversation: started.conversation,
+							anchor: started.anchor.entry,
+							through: started.through,
+						},
+					};
+					await prepared.open.durable.commit(async (tx) => {
+						const doc = await tx.doc(SummaryDoc);
+						doc.users[person] = row;
+					}, ctx);
+					return started;
 				},
 			};
 		},
 		{ admit: admitBySessionAccess(Summary) },
 	);
 });
+
+/**
+ * Observes the session's `SummaryDoc` with `observer`, making the document first when the session has none yet:
+ * Durable observes only a document that is there.
+ */
+async function observeSummaryStore(
+	open: OpenHarness,
+	observer: Observer<Readonly<SummaryStore>>,
+	ctx: Context,
+): Promise<Observation<Readonly<SummaryStore>>> {
+	const observed = await open.durable.observeDoc(SummaryDoc, observer, ctx);
+	if (observed !== undefined) return observed;
+	await open.durable.commit(async (tx) => {
+		await tx.doc(SummaryDoc);
+	}, ctx);
+	return (await open.durable.observeDoc(SummaryDoc, observer, ctx))!;
+}
 
 type Ready = { open: OpenHarness; settings: KnownSettings };
 
@@ -230,7 +311,7 @@ async function findComment(
  * Reads the main conversation's comments from `anchor` (default: the newest comment) through the newest comment and
  * starts a hidden summary conversation for them.
  */
-async function summarize(
+async function summarizeFrom(
 	ready: Ready,
 	main: Conversation,
 	anchor: number | undefined,

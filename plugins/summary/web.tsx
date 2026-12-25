@@ -1,6 +1,6 @@
 // The plugin on the page: its commands (Open summary, Set summary start), its composer button (opens the Summary side
-// entry), its composer anchor chip (shows and clears the start comment set in advance), the side entry itself and its
-// texts.
+// entry), its composer anchor chip (shows and clears the caller's own start comment, tagged in advance), the side
+// entry itself and its texts.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
@@ -8,15 +8,14 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AutoAwesomeIcon,
-	CloseSmallIcon,
 	type Command,
+	CloseSmallIcon,
 	command,
 	KeepIcon,
 	useAction,
 	useCommand,
 	useHeld,
 	useMessages,
-	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
@@ -27,17 +26,17 @@ import {
 	sidePart,
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Summary, type SummaryComment } from "./contract.ts";
+import { Summary } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SummaryPane, SummaryStateSlot } from "./own.web.ts";
+import { SummaryPane } from "./own.web.ts";
 import { SummaryPaneView } from "./pane.tsx";
 import { summaryPlugin } from "./plugin.ts";
 import { selectedTranscriptText } from "./selection.ts";
-import { parseSummaryState, serializeSummaryState, withAnchor, withoutAnchor } from "./state.ts";
+import { anchorOf, anchorOfComment } from "./state.ts";
 import styles from "./summary.module.css";
 
-/** No member read: the hold of `Summary` only for its states and methods. */
-const NO_READ = [] as const;
+/** The caller's own state: their start comment and the summary conversation of it. */
+const MINE_READ = ["mine"] as const;
 
 /** The command menu's command: opens the Summary side pane for the main conversation. */
 const OpenSummary: Command = {
@@ -47,7 +46,7 @@ const OpenSummary: Command = {
 	icon: AutoAwesomeIcon,
 };
 
-/** The command menu's command: sets the summary's start comment from the selection or the newest comment. */
+/** The command menu's command: tags the summary's start comment from the selection or the newest comment. */
 const SetSummaryStart: Command = {
 	id: summaryPlugin.id("set-start"),
 	title: messages.message("commandSetStart"),
@@ -79,8 +78,7 @@ export default defineFacet((_host, self) => {
  * the command menu and the hotkey act on the main conversation whichever pane has the focus.
  */
 function SummaryCommands({ session, open }: SideCommandsProps<undefined>) {
-	const [, setStored] = usePageSlot(SummaryStateSlot, session);
-	const hold = useHeld(Summary, { session }, NO_READ);
+	const hold = useHeld(Summary, { session }, MINE_READ);
 	const control = hold.kind === "ready" ? hold.held.can.send : undefined;
 	const action = useAction(control);
 	useCommand(OpenSummary, () => open());
@@ -94,15 +92,9 @@ function SummaryCommands({ session, open }: SideCommandsProps<undefined>) {
 						.overlap((ctx) => control.find(text === undefined ? {} : { text }, ctx))
 						.then((result) => {
 							if (result.kind !== "done") return;
-							const comment: SummaryComment = result.value;
-							setStored((raw) =>
-								serializeSummaryState(
-									withAnchor(parseSummaryState(raw), {
-										entry: comment.entry,
-										speaker: comment.speaker,
-										excerpt: comment.excerpt,
-									}),
-								),
+							// The tag is the caller's own (per person on the session's worker).
+							void action.overlap((ctx) =>
+								control.setAnchor({ anchor: anchorOfComment(result.value) }, ctx),
 							);
 						});
 				},
@@ -140,8 +132,8 @@ function SummaryButtonFor({
 }
 
 /**
- * The composer's chip under its frame: while a start comment is set for this session, shows who wrote it and its
- * excerpt, opens the Summary pane when pressed, and clears it with ×.
+ * The composer's chip under its frame: while the caller has a start comment in this session, shows who wrote it and
+ * its excerpt, opens the Summary pane when pressed, and clears it with ×.
  */
 function SummaryAnchorChip({ where }: ComposerButtonProps) {
 	if (where.session === undefined) return null;
@@ -159,26 +151,38 @@ function SummaryAnchorChipFor({
 	const { t } = useMessages(messages);
 	const main = useMainConversation(session);
 	const mainKey = main.kind === "ready" ? main.main : undefined;
-	const [stored, setStored] = usePageSlot(SummaryStateSlot, session);
-	const anchor = parseSummaryState(stored).anchor;
+	const hold = useHeld(Summary, { session }, MINE_READ);
+	const control = hold.kind === "ready" ? hold.held.can.send : undefined;
+	const action = useAction(control);
+	const mine = hold.kind === "ready" ? hold.held.data.mine : undefined;
+	const anchor = anchorOf(mine);
 	if (conversation !== undefined && mainKey !== undefined && conversation !== mainKey) return null;
 	if (anchor === undefined) return null;
 	return (
 		<div className={styles.anchorChip} data-summary-anchor-chip="">
-			<button className={styles.anchorOpen} onClick={() => side?.open(SummaryPane)} title={t("open")} type="button">
+			<button
+				className={styles.anchorOpen}
+				onClick={() => side?.open(SummaryPane)}
+				title={t("open")}
+				type="button"
+			>
 				<KeepIcon />
 				<span className={styles.anchorLabel}>
 					{t("anchorPrefix")}: {anchor.speaker}
 				</span>
 				<span className={styles.anchorExcerpt}>{anchor.excerpt}</span>
 			</button>
-			<IconButton
-				aria-label={t("clearStart")}
-				hierarchy="tertiary"
-				onClick={() => setStored(serializeSummaryState(withoutAnchor()))}
-			>
-				<CloseSmallIcon />
-			</IconButton>
+			{control === undefined ? null : (
+				<IconButton
+					aria-label={t("clearStart")}
+					hierarchy="tertiary"
+					onClick={() => {
+						void action.overlap((ctx) => control.setAnchor({ anchor: null }, ctx));
+					}}
+				>
+					<CloseSmallIcon />
+				</IconButton>
+			)}
 		</div>
 	);
 }

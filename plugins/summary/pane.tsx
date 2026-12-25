@@ -1,7 +1,9 @@
 // The Summary side pane (`g335g.summary.pane`): lists the main conversation's comments (AI answers and people's
-// messages) to choose the summary's start comment, sets it in advance with a comment's pin button, and watches the
-// hidden summary conversation that covers the start comment through the newest comment, showing its Markdown answer.
-// The newest comment is the default start; the pane remembers each session's start comment and summary conversation.
+// messages) to choose the summary's start comment, tags a start comment in advance with a comment's pin button, and
+// watches the hidden summary conversation that covers the start comment through the newest comment, showing its
+// Markdown answer. Each person has their own start comment and summary, kept by the session's worker (`Summary.mine`):
+// opening the pane summarizes from their tagged start comment, while a comment chosen here (with no tag, or another
+// one) is summarized from right away and becomes their start comment.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, IconButton } from "@earendil-works/elanor-react";
@@ -20,27 +22,18 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
-	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SidePartProps, WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Summary, type SummaryComment } from "./contract.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Summary, type SummaryComment, type SummaryMine } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { SummaryStateSlot } from "./own.web.ts";
-import {
-	parseSummaryState,
-	type SavedSummary,
-	type SummaryAnchor,
-	serializeSummaryState,
-	withAnchor,
-	withoutAnchor,
-} from "./state.ts";
+import { anchorOf, anchorOfComment, savedSummaryOf } from "./state.ts";
 import styles from "./summary.module.css";
 import { busyOf, failureOf, lastAnswerText, newestEntryOf } from "./view.ts";
 
-/** No member read: the holds of `Summary` and of a conversation's feed only for their states and methods. */
-const NO_READ = [] as const;
+/** The caller's own state: their start comment and the summary conversation of it. */
+const MINE_READ = ["mine"] as const;
 /** A conversation's view: whether it works, its failure and its newest answer. */
 const VIEW_READ = ["view"] as const;
 /** How many recent comments the picker loads at once. */
@@ -71,41 +64,37 @@ function SummaryPane({ session }: { readonly session: SessionId }) {
 	return <SummaryBody session={session} main={main.main} />;
 }
 
-/** The anchor a contract comment makes. */
-function anchorOf(comment: SummaryComment): SummaryAnchor {
-	return { entry: comment.entry, speaker: comment.speaker, excerpt: comment.excerpt };
-}
-
 /** The pane of one session whose main conversation is `main`. */
 function SummaryBody({ session, main }: { readonly session: SessionId; readonly main: ConversationKey }) {
 	const { t } = useMessages(messages);
-	const [stored, setStored] = usePageSlot(SummaryStateSlot, session);
-	const state = useMemo(() => parseSummaryState(stored), [stored]);
-	const hold = useHeld(Summary, { session }, NO_READ);
+	const hold = useHeld(Summary, { session }, MINE_READ);
+	const mine: SummaryMine | undefined = hold.kind === "ready" ? hold.held.data.mine : undefined;
 	const control: SummaryAccess | undefined = hold.kind === "ready" ? hold.held.can.send : undefined;
 	const action = useAction(control);
 	const mainFeed = useHeld(AgentConversation, { session, conversation: main }, VIEW_READ);
 	const mainView = mainFeed.kind === "ready" ? (mainFeed.held.data.view as ConversationView | null) : undefined;
 	const newestMain = newestEntryOf(mainView);
 
-	const anchor = state.anchor;
+	const anchor = anchorOf(mine);
 	const anchorEntry = anchor?.entry;
-	const summary: SavedSummary | undefined =
-		state.summary !== undefined && anchor !== undefined && state.summary.anchor === anchor.entry
-			? state.summary
-			: undefined;
+	const summary = savedSummaryOf(mine);
 
 	const [pickerOpen, setPickerOpen] = useState(anchor === undefined);
 	const [comments, setComments] = useState<readonly SummaryComment[] | undefined>(undefined);
 	const [commentsLoading, setCommentsLoading] = useState(false);
 	const [commentsError, setCommentsError] = useState<string | undefined>(undefined);
 	const [starting, setStarting] = useState(false);
+	// The hidden conversation a summarize call just started, until the caller's state carries it.
+	const [awaiting, setAwaiting] = useState<string | undefined>(undefined);
 	const [startError, setStartError] = useState<string | undefined>(undefined);
+	// The entry the last summarize call asked for (undefined: the caller's tagged start, or the newest comment).
+	const [attempt, setAttempt] = useState<number | undefined>(undefined);
+	const [anchorError, setAnchorError] = useState<string | undefined>(undefined);
 	const commentsTicket = useRef(0);
 	const summaryTicket = useRef(0);
-	// The anchor entry whose summary this pane last started (an anchor set elsewhere starts on its own once).
+	// The anchor entry whose summary this pane started or awaits (an anchor set elsewhere starts on its own once).
 	const autoFor = useRef<number | null>(null);
-	// The anchor entry pinned here without asking for a summary yet (pressing "Summarize" starts it).
+	// An anchor entry pinned here without asking for a summary yet (pressing "Summarize" starts it).
 	const pinnedOnly = useRef<number | null>(null);
 	const loadRef = useRef<(before?: number) => void>(() => {});
 	const startRef = useRef<(entry?: number) => void>(() => {});
@@ -123,7 +112,9 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 				if (ticket !== commentsTicket.current) return;
 				setCommentsLoading(false);
 				if (result.kind === "done") {
-					setComments((current) => (before === undefined ? result.value : [...(current ?? []), ...result.value]));
+					setComments((current) =>
+						before === undefined ? result.value : [...(current ?? []), ...result.value],
+					);
 				} else {
 					setCommentsError(result.error);
 				}
@@ -135,28 +126,18 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		if (control === undefined) return;
 		const ticket = ++summaryTicket.current;
 		pinnedOnly.current = null;
+		setAttempt(entry);
 		setStarting(true);
+		setAwaiting(undefined);
 		setStartError(undefined);
+		setAnchorError(undefined);
 		void action
 			.overlap((ctx) => control.summarize(entry === undefined ? {} : { anchor: entry }, ctx))
 			.then((result) => {
 				if (ticket !== summaryTicket.current) return;
 				setStarting(false);
-				if (result.kind === "done") {
-					const started = result.value;
-					setStored(
-						serializeSummaryState({
-							anchor: anchorOf(started.anchor),
-							summary: {
-								conversation: started.conversation,
-								anchor: started.anchor.entry,
-								through: started.through,
-							},
-						}),
-					);
-				} else {
-					setStartError(result.error);
-				}
+				if (result.kind === "done") setAwaiting(result.value.conversation);
+				else setStartError(result.error);
 			});
 	};
 	startRef.current = startSummary;
@@ -166,48 +147,69 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	// Loads the comment list the first time the picker shows (and for each new session/control); a failure waits for
 	// the retry button instead of loading again by itself.
 	useEffect(() => {
-		if (
-			!showPicker ||
-			control === undefined ||
-			comments !== undefined ||
-			commentsLoading ||
-			commentsError !== undefined
-		)
+		if (!showPicker || control === undefined || comments !== undefined || commentsLoading || commentsError !== undefined)
 			return;
 		loadRef.current();
 	}, [showPicker, control, comments, commentsLoading, commentsError]);
 
-	// An anchor set before (by the hotkey or the composer button) or picked elsewhere starts its summary on opening.
+	// The caller's state now carries the summary a call started: no longer awaiting it.
+	useEffect(() => {
+		if (awaiting !== undefined && mine?.summary?.conversation === awaiting) setAwaiting(undefined);
+	}, [awaiting, mine]);
+
+	// A start comment cleared (here or on the composer's chip) lets the next tagged one start its summary anew.
+	useEffect(() => {
+		if (anchorEntry === undefined) {
+			autoFor.current = null;
+			pinnedOnly.current = null;
+		}
+	}, [anchorEntry]);
+
+	// A start comment set before (by the hotkey or the composer button) starts its summary on opening the pane; one
+	// pinned here waits for the Summarize button.
 	useEffect(() => {
 		if (control === undefined || anchorEntry === undefined || summary !== undefined) return;
+		if (starting || awaiting !== undefined) return;
 		if (pinnedOnly.current === anchorEntry || autoFor.current === anchorEntry) return;
 		autoFor.current = anchorEntry;
-		startRef.current(anchorEntry);
-	}, [control, anchorEntry, summary]);
+		startRef.current(undefined);
+	}, [control, anchorEntry, summary, starting, awaiting]);
 
 	/** Picks `comment` as the start and summarizes from it through the newest comment. */
 	const chooseComment = (comment: SummaryComment) => {
 		autoFor.current = comment.entry;
-		setStored((raw) => serializeSummaryState(withAnchor(parseSummaryState(raw), anchorOf(comment))));
 		setPickerOpen(false);
 		startSummary(comment.entry);
 	};
 
-	/** Sets `comment` as the start comment only (no summary yet). */
+	/** Tags `comment` as the start comment only (no summary yet). */
 	const pinComment = (comment: SummaryComment) => {
+		if (control === undefined) return;
 		pinnedOnly.current = comment.entry;
-		setStored((raw) => serializeSummaryState(withAnchor(parseSummaryState(raw), anchorOf(comment))));
+		setAnchorError(undefined);
+		void action
+			.overlap((ctx) => control.setAnchor({ anchor: anchorOfComment(comment) }, ctx))
+			.then((result) => {
+				if (result.kind !== "failed") return;
+				if (pinnedOnly.current === comment.entry) pinnedOnly.current = null;
+				setAnchorError(result.error);
+			});
 	};
 
-	/** Forgets the start comment and any summary of it. */
+	/** Forgets the caller's start comment and any summary of it. */
 	const clearStart = () => {
+		if (control === undefined) return;
 		summaryTicket.current++;
 		autoFor.current = null;
 		pinnedOnly.current = null;
 		setStarting(false);
+		setAwaiting(undefined);
 		setStartError(undefined);
-		setStored(serializeSummaryState(withoutAnchor()));
+		setAnchorError(undefined);
 		setPickerOpen(true);
+		void action.overlap((ctx) => control.setAnchor({ anchor: null }, ctx)).then((result) => {
+			if (result.kind === "failed") setAnchorError(result.error);
+		});
 	};
 
 	if (hold.kind === "loading") return <PaneNote text={t("loading")} />;
@@ -229,19 +231,24 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		);
 	}
 
+	const waiting = starting || awaiting !== undefined;
+
 	let body: ReactNode;
 	if (pickerOpen || anchor === undefined) {
+		const newest = comments?.[0];
 		body = (
 			<div className={styles.field} data-summary-picker="">
 				<div className={styles.header}>
 					<span className={styles.label}>{t("pickTitle")}</span>
-					{anchor === undefined ? null : (
-						<Button hierarchy="tertiary" onClick={() => setPickerOpen(false)}>
-							{t("pickClose")}
-						</Button>
-					)}
 				</div>
 				<p className={styles.note}>{t("pickHint")}</p>
+				{newest === undefined ? null : (
+					<div>
+						<Button hierarchy="secondary" onClick={() => chooseComment(newest)}>
+							{t("summarizeNewest")}
+						</Button>
+					</div>
+				)}
 				{commentsError === undefined ? null : (
 					<>
 						<ErrorLine text={commentsError} />
@@ -267,7 +274,11 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 								data-summary-comment={comment.entry}
 								key={comment.entry}
 							>
-								<button className={styles.commentPick} onClick={() => chooseComment(comment)} type="button">
+								<button
+									className={styles.commentPick}
+									onClick={() => chooseComment(comment)}
+									type="button"
+								>
 									<span className={styles.commentSpeaker}>
 										{comment.kind === "ai" ? (
 											<SmartToyIcon />
@@ -281,7 +292,11 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 									</span>
 									<span className={styles.commentExcerpt}>{comment.excerpt}</span>
 								</button>
-								<IconButton aria-label={t("setStart")} hierarchy="tertiary" onClick={() => pinComment(comment)}>
+								<IconButton
+									aria-label={t("setStart")}
+									hierarchy="tertiary"
+									onClick={() => pinComment(comment)}
+								>
 									<KeepIcon />
 								</IconButton>
 							</div>
@@ -297,7 +312,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 				) : null}
 			</div>
 		);
-	} else if (starting) {
+	} else if (waiting) {
 		body = (
 			<div className={styles.stack} data-summary-starting="">
 				<p className={styles.note}>
@@ -310,7 +325,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 			<div className={styles.stack}>
 				<ErrorLine text={t("failed", startError)} />
 				<div>
-					<Button hierarchy="primary" onClick={() => startSummary(anchor.entry)}>
+					<Button hierarchy="primary" onClick={() => startSummary(attempt)}>
 						{t("retry")}
 					</Button>
 				</div>
@@ -362,6 +377,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 						)}
 					</div>
 				</div>
+				{anchorError === undefined ? null : <ErrorLine text={anchorError} />}
 				{anchor === undefined ? null : <blockquote className={styles.context}>{anchor.excerpt}</blockquote>}
 				{body}
 			</div>
@@ -384,12 +400,15 @@ function SummaryWatch({
 	readonly onRestart: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const feed = useHeld(AgentConversation, { session, conversation: conversation as ConversationKey }, VIEW_READ);
+	const feed = useHeld(
+		AgentConversation,
+		{ session, conversation: conversation as ConversationKey },
+		VIEW_READ,
+	);
 	const view = feed.kind === "ready" ? (feed.held.data.view as ConversationView | null) : undefined;
 	const busy = view !== null && view !== undefined && busyOf(view);
 	const failure = view !== null && view !== undefined ? failureOf(view) : undefined;
-	const answerText =
-		view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
+	const answerText = view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
 	const stale = newestMain !== undefined && newestMain > through;
 	const again = (
 		<div className={styles.actions}>
