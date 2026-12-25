@@ -2,6 +2,7 @@
 	"name": "@335g/pi-roam-answer",
 	"version": "0.1.0",
 	"type": "module",
+	"license": "MIT",
 	"exports": {
 		"./contract": "./contract.ts"
 	},

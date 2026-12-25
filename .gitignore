@@ -6,6 +6,7 @@
 
 # ルートの設定・ドキュメント
 !.gitignore
+!/LICENSE
 !/README.md
 !/package.json
 !/package-lock.json

@@ -44,3 +44,7 @@ npm run test:page
 Each script runs in every workspace package under `plugins/`. `format` runs Biome, `check` runs `tsc`,
 `biome check` and `pi-roam plugin check`, `test` runs the worker-side tests, and `test:page` runs the page tests
 (jsdom).
+
+## License
+
+[MIT](./LICENSE)
