@@ -1,0 +1,40 @@
+# muddy プロジェクト設定（雛形）
+#
+# 置き場所: プロジェクトルートの .muddy/config.toml
+# 無ければ初回実行時に既定値で自動作成される（内容はこのファイルの有効行と同じ）。
+# 既定値のままなら何も編集しなくてよい。
+#
+# 解決規則: 行があればその値、無ければ既定（harness / forge は自動検出、
+# landing は pr、roles は inherit-parent＝親チャットのモデル）。
+# タスクごとの指示（「直で main に」「今回は judgment を X で」）が最優先。
+
+# --- harness（任意） ---
+# 無ければ環境変数マーカーで自動検出（PI_* → pi / OPENCODE_* → opencode /
+# CODEX_* → codex / CLAUDE_*・ANTHROPIC_* → claude）。PATH 探索が最後。
+# harness = "pi"
+
+# --- forge（任意） ---
+# 無ければ git remote のホストから決める（github.com → gh / それ以外 → gt）。
+# gt は Gitea の CLI（gitea.com/gitea/cli）。tea ではない。
+# forge = "github"      # または "gitea"
+
+# --- landing（着地方式） ---
+# pr  … PR を開いて人にマージを委ねる（既定）。
+# main … 検証後に main へ直接 push する。main への push が CI/CD で自動デプロイに
+#        直結するなら、それは deploy（常に止まる）として扱い、push 前に人に確認する。
+landing = "pr"
+
+# --- roles（1 ロール 1 行。無ければ inherit-parent） ---
+# code — 実装・機械的編集（feature / bug-fix / refactoring）
+code = "inherit-parent"
+
+# judgment — 判定・レビュー。code と別ファミリーのモデルを入れる。
+# 別ファミリーが無い環境では inherit-parent のままにし、判定のたびに
+# 「独立性は未達」と代わりの担保を報告に書く（omakase SKILL.md の Subagents 節）。
+judgment = "inherit-parent"
+
+# prose — 文章・要約・PR 本文
+prose = "inherit-parent"
+
+# swarm_workers — 並列検証ワーカー（swarm workers ロール）
+swarm_workers = "inherit-parent"

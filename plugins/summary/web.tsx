@@ -8,8 +8,8 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AutoAwesomeIcon,
-	type Command,
 	CloseSmallIcon,
+	type Command,
 	command,
 	KeepIcon,
 	useAction,
@@ -79,23 +79,23 @@ export default defineFacet((_host, self) => {
  */
 function SummaryCommands({ session, open }: SideCommandsProps<undefined>) {
 	const hold = useHeld(Summary, { session }, MINE_READ);
-	const control = hold.kind === "ready" ? hold.held.can.send : undefined;
-	const action = useAction(control);
+	const read = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const send = hold.kind === "ready" ? hold.held.can.send : undefined;
+	const readAction = useAction(read);
+	const sendAction = useAction(send);
 	useCommand(OpenSummary, () => open());
 	useCommand(
 		SetSummaryStart,
-		control === undefined
+		read === undefined || send === undefined
 			? undefined
 			: () => {
 					const text = selectedTranscriptText();
-					void action
-						.overlap((ctx) => control.find(text === undefined ? {} : { text }, ctx))
+					void readAction
+						.overlap((ctx) => read.find(text === undefined ? {} : { text }, ctx))
 						.then((result) => {
 							if (result.kind !== "done") return;
 							// The tag is the caller's own (per person on the session's worker).
-							void action.overlap((ctx) =>
-								control.setAnchor({ anchor: anchorOfComment(result.value) }, ctx),
-							);
+							void sendAction.overlap((ctx) => send.setAnchor({ anchor: anchorOfComment(result.value) }, ctx));
 						});
 				},
 	);
@@ -152,32 +152,27 @@ function SummaryAnchorChipFor({
 	const main = useMainConversation(session);
 	const mainKey = main.kind === "ready" ? main.main : undefined;
 	const hold = useHeld(Summary, { session }, MINE_READ);
-	const control = hold.kind === "ready" ? hold.held.can.send : undefined;
-	const action = useAction(control);
+	const send = hold.kind === "ready" ? hold.held.can.send : undefined;
+	const sendAction = useAction(send);
 	const mine = hold.kind === "ready" ? hold.held.data.mine : undefined;
 	const anchor = anchorOf(mine);
 	if (conversation !== undefined && mainKey !== undefined && conversation !== mainKey) return null;
 	if (anchor === undefined) return null;
 	return (
 		<div className={styles.anchorChip} data-summary-anchor-chip="">
-			<button
-				className={styles.anchorOpen}
-				onClick={() => side?.open(SummaryPane)}
-				title={t("open")}
-				type="button"
-			>
+			<button className={styles.anchorOpen} onClick={() => side?.open(SummaryPane)} title={t("open")} type="button">
 				<KeepIcon />
 				<span className={styles.anchorLabel}>
 					{t("anchorPrefix")}: {anchor.speaker}
 				</span>
 				<span className={styles.anchorExcerpt}>{anchor.excerpt}</span>
 			</button>
-			{control === undefined ? null : (
+			{send === undefined ? null : (
 				<IconButton
 					aria-label={t("clearStart")}
 					hierarchy="tertiary"
 					onClick={() => {
-						void action.overlap((ctx) => control.setAnchor({ anchor: null }, ctx));
+						void sendAction.overlap((ctx) => send.setAnchor({ anchor: null }, ctx));
 					}}
 				>
 					<CloseSmallIcon />

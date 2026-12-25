@@ -39,8 +39,9 @@ const VIEW_READ = ["view"] as const;
 /** How many recent comments the picker loads at once. */
 const COMMENTS_LIMIT = 30;
 
-/** What a hold of `Summary` with Send can call. */
-type SummaryAccess = Access<typeof Summary, "send">;
+/** What a hold of `Summary` grants: Read (`mine`, `comments`, `find`) and Send (`setAnchor`, `summarize`). */
+type ReadAccess = Access<typeof Summary, "read">;
+type SendAccess = Access<typeof Summary, "send">;
 
 /** A session's Summary side entry. Keyed by the session: nothing leaks into another session's pane. */
 export function SummaryPaneView({ session }: SidePartProps<undefined>) {
@@ -69,8 +70,10 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	const { t } = useMessages(messages);
 	const hold = useHeld(Summary, { session }, MINE_READ);
 	const mine: SummaryMine | undefined = hold.kind === "ready" ? hold.held.data.mine : undefined;
-	const control: SummaryAccess | undefined = hold.kind === "ready" ? hold.held.can.send : undefined;
-	const action = useAction(control);
+	const read: ReadAccess | undefined = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const send: SendAccess | undefined = hold.kind === "ready" ? hold.held.can.send : undefined;
+	const readAction = useAction(read);
+	const sendAction = useAction(send);
 	const mainFeed = useHeld(AgentConversation, { session, conversation: main }, VIEW_READ);
 	const mainView = mainFeed.kind === "ready" ? (mainFeed.held.data.view as ConversationView | null) : undefined;
 	const newestMain = newestEntryOf(mainView);
@@ -100,21 +103,17 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	const startRef = useRef<(entry?: number) => void>(() => {});
 
 	const loadComments = (before?: number) => {
-		if (control === undefined) return;
+		if (read === undefined) return;
 		const ticket = ++commentsTicket.current;
 		setCommentsLoading(true);
 		setCommentsError(undefined);
-		void action
-			.overlap((ctx) =>
-				control.comments({ limit: COMMENTS_LIMIT, ...(before === undefined ? {} : { before }) }, ctx),
-			)
+		void readAction
+			.overlap((ctx) => read.comments({ limit: COMMENTS_LIMIT, ...(before === undefined ? {} : { before }) }, ctx))
 			.then((result) => {
 				if (ticket !== commentsTicket.current) return;
 				setCommentsLoading(false);
 				if (result.kind === "done") {
-					setComments((current) =>
-						before === undefined ? result.value : [...(current ?? []), ...result.value],
-					);
+					setComments((current) => (before === undefined ? result.value : [...(current ?? []), ...result.value]));
 				} else {
 					setCommentsError(result.error);
 				}
@@ -123,7 +122,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	loadRef.current = loadComments;
 
 	const startSummary = (entry?: number) => {
-		if (control === undefined) return;
+		if (send === undefined) return;
 		const ticket = ++summaryTicket.current;
 		pinnedOnly.current = null;
 		setAttempt(entry);
@@ -131,8 +130,8 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		setAwaiting(undefined);
 		setStartError(undefined);
 		setAnchorError(undefined);
-		void action
-			.overlap((ctx) => control.summarize(entry === undefined ? {} : { anchor: entry }, ctx))
+		void sendAction
+			.overlap((ctx) => send.summarize(entry === undefined ? {} : { anchor: entry }, ctx))
 			.then((result) => {
 				if (ticket !== summaryTicket.current) return;
 				setStarting(false);
@@ -147,10 +146,10 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	// Loads the comment list the first time the picker shows (and for each new session/control); a failure waits for
 	// the retry button instead of loading again by itself.
 	useEffect(() => {
-		if (!showPicker || control === undefined || comments !== undefined || commentsLoading || commentsError !== undefined)
+		if (!showPicker || read === undefined || comments !== undefined || commentsLoading || commentsError !== undefined)
 			return;
 		loadRef.current();
-	}, [showPicker, control, comments, commentsLoading, commentsError]);
+	}, [showPicker, read, comments, commentsLoading, commentsError]);
 
 	// The caller's state now carries the summary a call started: no longer awaiting it.
 	useEffect(() => {
@@ -168,12 +167,12 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	// A start comment set before (by the hotkey or the composer button) starts its summary on opening the pane; one
 	// pinned here waits for the Summarize button.
 	useEffect(() => {
-		if (control === undefined || anchorEntry === undefined || summary !== undefined) return;
+		if (send === undefined || anchorEntry === undefined || summary !== undefined) return;
 		if (starting || awaiting !== undefined) return;
 		if (pinnedOnly.current === anchorEntry || autoFor.current === anchorEntry) return;
 		autoFor.current = anchorEntry;
 		startRef.current(undefined);
-	}, [control, anchorEntry, summary, starting, awaiting]);
+	}, [send, anchorEntry, summary, starting, awaiting]);
 
 	/** Picks `comment` as the start and summarizes from it through the newest comment. */
 	const chooseComment = (comment: SummaryComment) => {
@@ -184,11 +183,11 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 
 	/** Tags `comment` as the start comment only (no summary yet). */
 	const pinComment = (comment: SummaryComment) => {
-		if (control === undefined) return;
+		if (send === undefined) return;
 		pinnedOnly.current = comment.entry;
 		setAnchorError(undefined);
-		void action
-			.overlap((ctx) => control.setAnchor({ anchor: anchorOfComment(comment) }, ctx))
+		void sendAction
+			.overlap((ctx) => send.setAnchor({ anchor: anchorOfComment(comment) }, ctx))
 			.then((result) => {
 				if (result.kind !== "failed") return;
 				if (pinnedOnly.current === comment.entry) pinnedOnly.current = null;
@@ -198,7 +197,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 
 	/** Forgets the caller's start comment and any summary of it. */
 	const clearStart = () => {
-		if (control === undefined) return;
+		if (send === undefined) return;
 		summaryTicket.current++;
 		autoFor.current = null;
 		pinnedOnly.current = null;
@@ -207,9 +206,11 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		setStartError(undefined);
 		setAnchorError(undefined);
 		setPickerOpen(true);
-		void action.overlap((ctx) => control.setAnchor({ anchor: null }, ctx)).then((result) => {
-			if (result.kind === "failed") setAnchorError(result.error);
-		});
+		void sendAction
+			.overlap((ctx) => send.setAnchor({ anchor: null }, ctx))
+			.then((result) => {
+				if (result.kind === "failed") setAnchorError(result.error);
+			});
 	};
 
 	if (hold.kind === "loading") return <PaneNote text={t("loading")} />;
@@ -222,7 +223,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		);
 	}
 	if (hold.kind === "failed") return <PaneNote error={hold.error} />;
-	if (control === undefined) {
+	if (send === undefined || read === undefined) {
 		return (
 			<PaneNote>
 				<NotAvailable />
@@ -274,11 +275,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 								data-summary-comment={comment.entry}
 								key={comment.entry}
 							>
-								<button
-									className={styles.commentPick}
-									onClick={() => chooseComment(comment)}
-									type="button"
-								>
+								<button className={styles.commentPick} onClick={() => chooseComment(comment)} type="button">
 									<span className={styles.commentSpeaker}>
 										{comment.kind === "ai" ? (
 											<SmartToyIcon />
@@ -292,11 +289,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 									</span>
 									<span className={styles.commentExcerpt}>{comment.excerpt}</span>
 								</button>
-								<IconButton
-									aria-label={t("setStart")}
-									hierarchy="tertiary"
-									onClick={() => pinComment(comment)}
-								>
+								<IconButton aria-label={t("setStart")} hierarchy="tertiary" onClick={() => pinComment(comment)}>
 									<KeepIcon />
 								</IconButton>
 							</div>
@@ -400,15 +393,12 @@ function SummaryWatch({
 	readonly onRestart: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const feed = useHeld(
-		AgentConversation,
-		{ session, conversation: conversation as ConversationKey },
-		VIEW_READ,
-	);
+	const feed = useHeld(AgentConversation, { session, conversation: conversation as ConversationKey }, VIEW_READ);
 	const view = feed.kind === "ready" ? (feed.held.data.view as ConversationView | null) : undefined;
 	const busy = view !== null && view !== undefined && busyOf(view);
 	const failure = view !== null && view !== undefined ? failureOf(view) : undefined;
-	const answerText = view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
+	const answerText =
+		view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
 	const stale = newestMain !== undefined && newestMain > through;
 	const again = (
 		<div className={styles.actions}>

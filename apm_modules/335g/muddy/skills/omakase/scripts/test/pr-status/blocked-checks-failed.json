@@ -1,0 +1,33 @@
+{
+  "baseRefName": "main",
+  "headRefName": "docs/skill-command-and-eval-notes",
+  "headRefOid": "469f97a2900c850b538c0aab8ef9cc655f0d943d",
+  "isDraft": false,
+  "mergeStateStatus": "UNSTABLE",
+  "mergeable": "MERGEABLE",
+  "reviewDecision": "",
+  "state": "OPEN",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "name": "check",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/335g/muddy/actions",
+      "workflowName": "check"
+    },
+    {
+      "__typename": "CheckRun",
+      "name": "lint",
+      "status": "COMPLETED",
+      "conclusion": "FAILURE",
+      "workflowName": "check"
+    },
+    {
+      "__typename": "StatusContext",
+      "context": "unit",
+      "state": "SUCCESS",
+      "targetUrl": "https://ci.example/1"
+    }
+  ]
+}

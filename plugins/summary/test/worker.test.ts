@@ -49,8 +49,9 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { SUMMARIZER_INSTRUCTIONS } from "../comments.ts";
-import { Summary, type SummaryComment } from "../contract.ts";
+import { Summary, type SummaryComment, type SummaryMine } from "../contract.ts";
 import { SummaryWorking } from "../own.ts";
+import { anchorOfComment } from "../state.ts";
 import { assistantTextOf } from "../view.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -230,7 +231,16 @@ async function buildConversation(main: ConversationKey): Promise<void> {
 async function commentsOfMain(args: { limit?: number; before?: number }): Promise<readonly SummaryComment[]> {
 	return as(owner, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
-		return withTicks(control, "send")!.comments(args, ctx);
+		return withTicks(control, "read")!.comments(args, ctx);
+	});
+}
+
+/** `who`'s own summary state once `ready` holds (read alone: every person let in on the session has it). */
+async function mineAs(who: PagePerson, ready: (mine: SummaryMine) => boolean = () => true): Promise<SummaryMine> {
+	return as(who, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		const read = withTicks(control, "read")!;
+		return until(read.mine, ready, within("the summary state", ctx));
 	});
 }
 
@@ -268,24 +278,25 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 	// Finding by selected text: Bob's chat message; the latest comment when no text is given; refusals otherwise.
 	const byText = await as(owner, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
-		return withTicks(control, "send")!.find({ text: "GraphQL" }, ctx);
+		return withTicks(control, "read")!.find({ text: "GraphQL" }, ctx);
 	});
 	assert.equal(byText.entry, listed[2]!.entry);
 	const newest = await as(owner, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
-		return withTicks(control, "send")!.find({}, ctx);
+		return withTicks(control, "read")!.find({}, ctx);
 	});
 	assert.equal(newest.entry, listed[0]!.entry);
 	await assert.rejects(
 		() =>
 			as(owner, async (ctx) => {
 				const control = await ctx.get(Summary, { session });
-				return withTicks(control, "send")!.find({ text: "no such words anywhere" }, ctx);
+				return withTicks(control, "read")!.find({ text: "no such words anywhere" }, ctx);
 			}),
 		(error: unknown) => String(error).includes("not in any comment"),
 	);
 
-	// Summarize from the second comment (the agent's first answer) through the newest comment.
+	// Summarize from the second comment (the agent's first answer) through the newest comment: the caller's own
+	// start comment and summary are kept from then on.
 	const before = await as(owner, async (ctx) => {
 		const feed = await ctx.get(AgentConversation, { session, conversation: main });
 		const read = withTicks(feed, "read")!;
@@ -301,6 +312,12 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 	assert.equal(started.anchor.speaker, "Agent (AI)");
 	assert.equal(started.through, listed[0]!.entry);
 	assert.equal(started.count, 4);
+	const ownerState = await mineAs(owner, (value) => value.summary?.conversation === started.conversation);
+	assert.deepEqual(ownerState.anchor, anchorOfComment(start));
+	assert.equal(ownerState.summary?.through, listed[0]!.entry);
+	// Another person's state is untouched.
+	const annEmpty = await mineAs(ann);
+	assert.deepEqual(annEmpty, { anchor: null, summary: null });
 
 	// The hidden summary conversation: no tools, no session prompt sections, only the summary instructions and the
 	// labelled comments from the start comment onward (Ann's earlier message is left out).
@@ -348,15 +365,29 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		);
 	});
 
-	// Without an anchor, the newest comment is the start: one comment only.
-	const single = await as(owner, async (ctx) => {
+	// Summarizing again without an explicit anchor uses the caller's own tagged start (the agent's first answer).
+	const again = await as(owner, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.summarize({}, ctx);
+	});
+	assert.equal(again.anchor.entry, start.entry);
+	assert.equal(again.count, 4);
+	assert.notEqual(again.conversation, started.conversation);
+	const ownerAgain = await mineAs(owner, (value) => value.summary?.conversation === again.conversation);
+	assert.equal(ownerAgain.anchor?.entry, start.entry);
+
+	// Ann tags nothing: her summarize with no explicit anchor starts at the newest comment (one comment only) and
+	// keeps it as her own start comment; the owner's state is untouched.
+	const single = await as(ann, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
 		return withTicks(control, "send")!.summarize({}, ctx);
 	});
 	assert.equal(single.anchor.entry, listed[0]!.entry);
 	assert.equal(single.count, 1);
 	assert.notEqual(single.conversation, started.conversation);
-	await as(owner, async (ctx) => {
+	const annState = await mineAs(ann, (value) => value.summary?.conversation === single.conversation);
+	assert.deepEqual(annState.anchor, anchorOfComment(listed[0]!));
+	await as(ann, async (ctx) => {
 		const feed = await ctx.get(AgentConversation, { session, conversation: single.conversation });
 		const read = withTicks(feed, "read")!;
 		const view = await until(
@@ -368,8 +399,50 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		assert.ok(prompt.includes(FIRST_ANSWER));
 		assert.equal(prompt.includes("GraphQL"), false, "only the newest comment is covered");
 	});
+	const ownerKept = await mineAs(owner, (value) => value.summary !== null);
+	assert.equal(ownerKept.anchor?.entry, start.entry);
+	assert.equal(ownerKept.summary?.conversation, again.conversation);
 
-	// An entry that is not a comment is refused as a start.
+	// Per person: Bob tags his own start comment in advance (no summary yet); the owner and Ann keep theirs.
+	const bobAnchor = anchorOfComment(listed[2]!);
+	const bobPinned = await as(bob, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.setAnchor({ anchor: bobAnchor }, ctx);
+	});
+	assert.deepEqual(bobPinned, { anchor: bobAnchor, summary: null });
+	assert.equal((await mineAs(ann)).anchor?.entry, listed[0]!.entry);
+	assert.equal((await mineAs(owner)).anchor?.entry, start.entry);
+
+	// Bob summarizes without an explicit anchor: his tagged comment (the chat message) is the start.
+	const bobStarted = await as(bob, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.summarize({}, ctx);
+	});
+	assert.equal(bobStarted.anchor.entry, listed[2]!.entry);
+	assert.equal(bobStarted.count, 3);
+	const bobState = await mineAs(bob, (value) => value.summary?.conversation === bobStarted.conversation);
+	assert.deepEqual(bobState.anchor, bobAnchor);
+
+	// Tagging the same start comment again keeps its summary; tagging another drops it.
+	const same = await as(bob, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.setAnchor({ anchor: bobAnchor }, ctx);
+	});
+	assert.equal(same.summary?.conversation, bobStarted.conversation);
+	const moved = await as(bob, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.setAnchor({ anchor: anchorOfComment(listed[4]!) }, ctx);
+	});
+	assert.equal(moved.anchor?.entry, listed[4]!.entry);
+	assert.equal(moved.summary, null);
+	const cleared = await as(bob, async (ctx) => {
+		const control = await ctx.get(Summary, { session });
+		return withTicks(control, "send")!.setAnchor({ anchor: null }, ctx);
+	});
+	assert.deepEqual(cleared, { anchor: null, summary: null });
+	assert.equal((await mineAs(ann)).anchor?.entry, listed[0]!.entry);
+
+	// An entry that is not a comment is refused as a start, and changes nothing.
 	await assert.rejects(
 		() =>
 			as(owner, async (ctx) => {
@@ -378,6 +451,7 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 			}),
 		(error: unknown) => String(error).includes("no comment at the start"),
 	);
+	assert.equal((await mineAs(owner)).summary?.conversation, again.conversation);
 });
 
 it("marks the session row working while Summary extracts, then restores it", async () => {

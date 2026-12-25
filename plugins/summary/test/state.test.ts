@@ -2,11 +2,13 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { SavedSummary } from "../contract.ts";
 import { anchorOf, anchorOfComment, savedSummaryOf } from "../state.ts";
 
 const comment = { entry: 12, speaker: "Alice", kind: "person" as const, excerpt: "Ship the API first." };
 const anchor = { entry: 12, speaker: "Alice", excerpt: "Ship the API first." };
-const summary = { conversation: "77", anchor: 12, through: 20 };
+const summary: SavedSummary = { conversation: "77" as ConversationKey, anchor: 12, through: 20 };
 
 it("makes the anchor a picked comment carries", () => {
 	assert.deepEqual(anchorOfComment(comment), anchor);

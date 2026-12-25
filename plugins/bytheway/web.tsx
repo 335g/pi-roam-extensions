@@ -35,7 +35,7 @@ function ByTheWayButton({ where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	if (side === undefined || where.session === undefined) return null;
 	return (
-		<IconButton aria-label={t("open")} hierarchy="tertiary" onClick={() => side.open(ByTheWayPane)}>
+		<IconButton aria-label={t("open")} density="default" hierarchy="tertiary" onClick={() => side.open(ByTheWayPane)}>
 			<ForumIcon />
 		</IconButton>
 	);

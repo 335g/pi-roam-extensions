@@ -45,9 +45,7 @@ export function sameMine(one: SummaryMine, other: SummaryMine): boolean {
 	const s = one.summary;
 	const t = other.summary;
 	if (s === null || t === null) return s === t;
-	return (
-		s.conversation === t.conversation && s.anchor === t.anchor && s.through === t.through
-	);
+	return s.conversation === t.conversation && s.anchor === t.anchor && s.through === t.through;
 }
 
 /**

@@ -60,7 +60,7 @@ import {
 import { Summary, type SummaryComment, type SummaryMine, type SummaryStarted } from "./contract.ts";
 import { SummaryWorking } from "./own.ts";
 import { summaryPlugin } from "./plugin.ts";
-import { mineOf, sameMine, Store, SummaryDoc, type SummaryStore } from "./store.ts";
+import { mineOf, Store, SummaryDoc, type SummaryStore, sameMine } from "./store.ts";
 
 /** How many entries one read of the conversation asks for (Durable's own page size). */
 const PAGE = 100;
@@ -132,13 +132,15 @@ export default defineFacet((host) => {
 			const person = principal?.kind === "person" ? principal.person : undefined;
 			const stored = self.get(Store, {});
 			// The caller's own row of the session's document: another person's change keeps this person's value.
-			let shown: SummaryMine | undefined;
-			const mine = self.derive([stored.value], ([value]) => {
-				const next = mineOf(value as Readonly<SummaryStore> | undefined, person);
-				if (shown !== undefined && sameMine(shown, next)) return shown;
-				shown = next;
-				return next;
-			});
+			const mine = () => {
+				let shown: SummaryMine | undefined;
+				return self.derive([stored.value], ([value]) => {
+					const next = mineOf(value as Readonly<SummaryStore> | undefined, person);
+					if (shown !== undefined && sameMine(shown, next)) return shown;
+					shown = next;
+					return next;
+				});
+			};
 			const ready = async (ctx: Context): Promise<{ open: OpenHarness; settings: KnownSettings }> => {
 				const open = (await until(harness, (value) => value !== undefined, ctx))!;
 				await open.ready(ctx);
@@ -150,7 +152,7 @@ export default defineFacet((host) => {
 				return { open, settings: now };
 			};
 			return {
-				mine: () => mine,
+				mine,
 				comments: async ({ limit, before }, ctx) => {
 					const prepared = await ready(ctx);
 					return listComments(await mainConversation(prepared, ctx), limit ?? 30, before, ctx);
@@ -162,14 +164,28 @@ export default defineFacet((host) => {
 				setAnchor: async ({ anchor }, ctx) => {
 					if (person === undefined) throw forbidden("summary: only a person has a start comment");
 					const prepared = await ready(ctx);
-					let row: SummaryMine = { anchor, summary: null };
+					let row: SummaryMine = { anchor: null, summary: null };
 					await prepared.open.durable.commit(async (tx) => {
 						const doc = await tx.doc(SummaryDoc);
 						const current = Object.hasOwn(doc.users, person) ? doc.users[person] : undefined;
 						const existing = current?.summary ?? null;
-						// The same start keeps its summary; another (or none) drops it.
+						// The same start keeps its summary; another (or none) drops it. Copy the fields out of the draft, so
+						// the value answered after the commit holds no settled overlay.
 						const keep = anchor !== null && existing !== null && existing.anchor === anchor.entry;
-						row = { anchor, summary: keep ? existing : null };
+						row = {
+							anchor:
+								anchor === null
+									? null
+									: { entry: anchor.entry, speaker: anchor.speaker, excerpt: anchor.excerpt },
+							summary:
+								keep && existing !== null
+									? {
+											conversation: existing.conversation,
+											anchor: existing.anchor,
+											through: existing.through,
+										}
+									: null,
+						};
 						doc.users[person] = row;
 					}, ctx);
 					return row;

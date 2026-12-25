@@ -1,0 +1,40 @@
+#!/bin/sh
+# commit-msg フック（prefix ルーティング）。コミットメッセージの型に応じて、検証が添えてあるかを確認する。
+# $1 = コミットメッセージのファイルパス。exit 非 0 でコミットを止める。
+# 既定値は下の変数。.muddy/commit-gate.conf（シェル断片）があれば読み込んで上書きする。
+
+set -eu
+
+message_file="${1:?コミットメッセージのパスが必要}"
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+ATTACHMENT_CHECK=1
+TEST_PATTERNS='(^|/)(test|tests|spec|__tests__|e2e)(/|$)|\.(test|spec)\.|_test\.|(^|/)test_'
+EXAMPLE_PATTERNS='(^|/)(example|examples|demo|demos|sample|samples)(/|$)'
+[ -f .muddy/commit-gate.conf ] && . ./.muddy/commit-gate.conf
+
+[ "$ATTACHMENT_CHECK" = "1" ] || exit 0
+
+prefix="$(sed -nE '1s/^([a-z][a-z-]*)(\([^)]*\))?!?:.*/\1/p' "$message_file")"
+case "$prefix" in
+  fix) need=test ;;
+  feat) need=either ;;
+  *) exit 0 ;;
+esac
+
+staged="$(git diff --cached --name-only)"
+[ -n "$staged" ] || exit 0
+
+if printf '%s\n' "$staged" | grep -qE "$TEST_PATTERNS"; then
+  exit 0
+fi
+if [ "$need" = either ] && printf '%s\n' "$staged" | grep -qE "$EXAMPLE_PATTERNS"; then
+  exit 0
+fi
+
+echo "commit-gate(commit-msg): ${prefix} コミットに検証（テスト/実行例）の変更が添えられていません。"
+echo "  fix は再現テスト、feat は実行例かテストを同じコミットに含めてください。"
+echo "  検証が不要な型にするか、この制約を変えるには .muddy/commit-gate.conf を編集してください。"
+exit 1

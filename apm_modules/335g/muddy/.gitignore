@@ -1,0 +1,17 @@
+# 基本的に全て管理対象外とする
+*
+
+# 管理するもの
+!.gitignore
+!/.github/
+!/.github/**
+!/scripts/
+!/scripts/**
+!/skills/
+!/skills/**
+!LICENSE
+!README.md
+
+# 絶対に監視しないものは明示的に拒否
+apm_modules/
+.env
