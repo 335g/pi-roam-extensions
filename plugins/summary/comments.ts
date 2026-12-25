@@ -298,8 +298,9 @@ export function fitComments(comments: readonly Comment[], budget = PROMPT_BUDGET
 }
 
 /** The user prompt of the hidden summary conversation: the comments from the start comment through the newest. */
-export function buildSummaryPrompt(comments: readonly Comment[]): string {
-	const { kept, omitted } = fitComments(comments);
+export function buildSummaryPrompt(comments: readonly Comment[], budget = PROMPT_BUDGET): string {
+	if (comments.length === 0) return "";
+	const { kept, omitted } = fitComments(comments, budget);
 	const lines: string[] = [];
 	lines.push("Summarize the conversation comments below, from the start comment (the first) to the newest comment.");
 	lines.push("");
