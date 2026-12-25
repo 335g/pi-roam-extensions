@@ -362,6 +362,67 @@ export class GitOperations {
 		return { success: true };
 	}
 
+	/** Hard reset HEAD, index and working tree to `sha` (`git reset --hard <sha>`). */
+	async hardReset(sha: string, context: Context): Promise<void> {
+		const result = await this.git(["reset", "--hard", sha], context);
+		if (result.code !== 0) {
+			throw new Error(
+				`git reset --hard ${sha} failed (code ${result.code}): ${result.stderr.trim() || "Unknown error"}`,
+			);
+		}
+	}
+
+	/**
+	 * Compute the diff between two commits and apply it to both the working tree and the index via
+	 * `git apply --3way --index` (piped so the diff is streamed, not written to a temp file).
+	 */
+	async applyRangeDiff(
+		ancestor: string,
+		descendant: string,
+		context: Context,
+	): Promise<{ success: boolean; error?: string }> {
+		const { code, stderr } = await this.run(
+			["sh", "-c", `git diff ${ancestor} ${descendant} | git apply --3way --index`],
+			context,
+		);
+		if (code !== 0) {
+			return {
+				success: false,
+				error: stderr.trim() || `git apply --3way --index failed for ${ancestor}..${descendant}`,
+			};
+		}
+		return { success: true };
+	}
+
+	/** Cherry-pick one commit onto HEAD. On failure, aborts the cherry-pick so the repo is not left conflicted. */
+	async cherryPick(sha: string, context: Context): Promise<{ success: boolean; error?: string }> {
+		const result = await this.git(["cherry-pick", sha], context);
+		if (result.code !== 0) {
+			await this.git(["cherry-pick", "--abort"], context).catch(() => {});
+			return {
+				success: false,
+				error: result.stderr.trim() || `git cherry-pick ${sha} failed (code ${result.code})`,
+			};
+		}
+		return { success: true };
+	}
+
+	/** The newest `maxCount` commits reachable from HEAD (newest first): each SHA and subject. */
+	async listRecentCommits(context: Context, maxCount: number): Promise<Array<{ sha: string; subject: string }>> {
+		const { stdout, code } = await this.git(
+			["log", `--max-count=${maxCount}`, "--pretty=format:%H%x00%s", "--no-decorate"],
+			context,
+		);
+		if (code !== 0) return [];
+		const commits: Array<{ sha: string; subject: string }> = [];
+		for (const line of stdout.split("\n")) {
+			if (!line) continue;
+			const [sha, subject] = line.split("\0");
+			if (sha !== undefined && subject !== undefined) commits.push({ sha, subject });
+		}
+		return commits;
+	}
+
 	/** Run one `git` invocation. */
 	private git(args: readonly string[], context: Context): Promise<ExecResult> {
 		return this.run(["git", ...args], context);

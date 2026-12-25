@@ -4,6 +4,7 @@ import {
 	bucketByTopLevelPath,
 	CHECKPOINT_COMMIT_MARKER,
 	organizeCheckpointCommits,
+	reorganiseCheckpointRange,
 	reorganiseCheckpointsManual,
 } from "../src/commit-organizer.ts";
 import { type CompleteText, completeCommitGroups, MAX_LLM_DIFF_CHARS } from "../src/commit-prompt.ts";
@@ -402,6 +403,12 @@ class InMemoryReorganiserStore implements ReorganiserStore {
 			.slice(0, maxCount)
 			.map((c, i) => `sha-${i}\0${c.message}`)
 			.join("\n");
+	}
+
+	async listRecentCommits(maxCount: number): Promise<Array<{ sha: string; subject: string }>> {
+		this.operations.push(`listRecentCommits:${maxCount}`);
+		const commits = this.options.checkpointCommits ?? [];
+		return commits.slice(0, maxCount).map((c, i) => ({ sha: `sha-${i}`, subject: c.message }));
 	}
 
 	async findReachableCheckpoints(marker: string): Promise<
@@ -1322,5 +1329,104 @@ src/own2.ts
 				(e) => e.type === "info" && e.message.includes("No checkpoint commits found for session session-a"),
 			),
 		);
+	});
+});
+
+void describe("reorganiseCheckpointRange", () => {
+	const groupInput = `
+=== COMMIT 1 ===
+feat(auth): add JWT login
+=== FILES ===
+a.ts
+b.ts
+=== END ===
+`.trim();
+
+	void it("slow path: reorganises a run below HEAD and preserves the commits above it", async () => {
+		const store = new InMemoryReorganiserStore({
+			upstreamAheadCount: 9,
+			checkpointCommits: [
+				{ message: "feat: above", files: ["above.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 2`, files: ["a.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 1`, files: ["b.ts"] },
+				{ message: "feat: below", files: ["below.ts"] },
+			],
+		});
+
+		const result = await reorganiseCheckpointRange(config(), store, fakeCompleteReturning(groupInput), {
+			lo: 1,
+			hi: 2,
+		});
+
+		assert.strictEqual(result.organised, true);
+		assert.deepStrictEqual(store.commits, ["feat(auth): add JWT login"]);
+		const ops = store.operations;
+		assert.ok(ops.includes("hardReset:sha-3"));
+		assert.ok(ops.some((op) => op.startsWith("applyRangeDiff:")));
+		assert.ok(ops.includes("cherryPick:sha-0"));
+	});
+
+	void it("slow path: blocks when the run reaches the remote tip", async () => {
+		const store = new InMemoryReorganiserStore({
+			upstreamAheadCount: 2,
+			checkpointCommits: [
+				{ message: "feat: above", files: ["above.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 2`, files: ["a.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 1`, files: ["b.ts"] },
+				{ message: "feat: below", files: ["below.ts"] },
+			],
+		});
+
+		const result = await reorganiseCheckpointRange(config(), store, fakeCompleteReturning(groupInput), {
+			lo: 1,
+			hi: 3,
+		});
+
+		assert.strictEqual(result.organised, false);
+		assert.ok(result.events.some((e) => e.type === "error" && e.message.includes("リモート先端")));
+		assert.ok(!store.operations.some((op) => op.startsWith("hardReset")));
+	});
+
+	void it("slow path: restores the original HEAD when cherry-pick fails", async () => {
+		const store = new InMemoryReorganiserStore({
+			upstreamAheadCount: 9,
+			cherryPickError: "conflict",
+			checkpointCommits: [
+				{ message: "feat: above", files: ["above.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 2`, files: ["a.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 1`, files: ["b.ts"] },
+				{ message: "feat: below", files: ["below.ts"] },
+			],
+		});
+
+		const result = await reorganiseCheckpointRange(config(), store, fakeCompleteReturning(groupInput), {
+			lo: 1,
+			hi: 2,
+		});
+
+		assert.strictEqual(result.organised, false);
+		assert.ok(result.events.some((e) => e.type === "error"));
+		const resets = store.operations.filter((op) => op.startsWith("hardReset:"));
+		assert.strictEqual(resets.at(-1), "hardReset:sha-0");
+	});
+
+	void it("fast path: reorganises a run starting at HEAD through a soft reset", async () => {
+		const store = new InMemoryReorganiserStore({
+			upstreamAheadCount: 5,
+			checkpointCommits: [
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 2`, files: ["a.ts"] },
+				{ message: `${CHECKPOINT_COMMIT_MARKER} turn 1`, files: ["b.ts"] },
+			],
+		});
+
+		const result = await reorganiseCheckpointRange(config(), store, fakeCompleteReturning(groupInput), {
+			lo: 0,
+			hi: 1,
+		});
+
+		assert.strictEqual(result.organised, true);
+		assert.deepStrictEqual(store.commits, ["feat(auth): add JWT login"]);
+		assert.ok(store.operations.includes("resetSoft:2"));
+		assert.ok(!store.operations.some((op) => op.startsWith("hardReset")));
 	});
 });

@@ -16,10 +16,11 @@ import type {
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type OrganiseAnswer, OrganiseNotice, type OrganiseNoticeData, type SettingsValues } from "../contract.ts";
 import { runCheckpointCommit } from "./checkpoint.ts";
+import { findNewestCheckpointRun } from "./checkpoint-range.ts";
 import type { OrganizerResult } from "./commit-events.ts";
-import { CHECKPOINT_COMMIT_MARKER, organizeCheckpointCommits } from "./commit-organizer.ts";
+import { CHECKPOINT_COMMIT_MARKER, organizeCheckpointCommits, reorganiseCheckpointRange } from "./commit-organizer.ts";
 import { BACKSTOP_REORGANISE_AT } from "./commit-policy.ts";
-import { configFromSettings } from "./config.ts";
+import { configFromSettings, isJapanese } from "./config.ts";
 import { execInEnv, GitOperations } from "./git-operations.ts";
 import { completeTextWithModels, type ModelRef } from "./llm.ts";
 import { readableText } from "./readable.ts";
@@ -133,7 +134,10 @@ export async function reorganiseForPush(deps: WorkDeps): Promise<"nothing" | "or
 	}
 }
 
-/** Reorganise this session's pending checkpoints now (after a run answered, the manual command, ...). */
+/** How far back the manual command looks for a checkpoint run when HEAD has none. */
+const MANUAL_HISTORY_SCAN = 200;
+
+/** Reorganise pending checkpoints now: our own run's (after it answered) or, manually, the newest ones found. */
 export async function reorganisePending(deps: WorkDeps, mode: "afterRun" | "manual"): Promise<OrganiseAnswer> {
 	const repo = await openRepo(deps);
 	if (repo === undefined) return { organised: false, checkpointCount: 0, commitCount: 0, lines: [] };
@@ -163,14 +167,36 @@ async function reorganiseInRepo(
 				throw new Error("No model available");
 			};
 
-	const result = await organizeCheckpointCommits(config, messages, repo.store, complete, targetSessionId);
+	let result: OrganizerResult;
+	if (mode === "manual") {
+		// The manual command takes any checkpoint commits, not only this session's at HEAD: when HEAD has none,
+		// it finds the newest contiguous run of them earlier in the history and reorganises it in place.
+		const headCount = await repo.store.countCheckpointCommits(CHECKPOINT_COMMIT_MARKER);
+		if (headCount > 0) {
+			result = await organizeCheckpointCommits(config, messages, repo.store, complete);
+		} else {
+			const recent = await repo.store.listRecentCommits(MANUAL_HISTORY_SCAN);
+			const run = findNewestCheckpointRun(
+				recent.map((commit) => commit.subject),
+				CHECKPOINT_COMMIT_MARKER,
+			);
+			result =
+				run === null
+					? { events: [], organised: false }
+					: await reorganiseCheckpointRange(config, repo.store, complete, run, messages);
+		}
+	} else {
+		result = await organizeCheckpointCommits(config, messages, repo.store, complete, targetSessionId);
+	}
 
 	const reported = result.events.some((event) => event.type !== "stage-changed");
 	const answer = answerOf(result);
 
 	if (reported || mode === "manual") {
-		const lines =
-			answer.lines.length > 0 ? answer.lines : [readableText("autocommit: no checkpoint commits to organise.")];
+		const noopLine = isJapanese(config)
+			? "整理できるチェックポイントが見つかりませんでした。"
+			: "No checkpoint commits found to organise.";
+		const lines = answer.lines.length > 0 ? answer.lines : [readableText(noopLine)];
 		const gitDir = await repo.git.getGitDir(deps.context);
 		if (gitDir !== null) {
 			await appendOrganiseTrace(repo.env, gitDir, { mode, session: deps.sessionId, result }, deps.context).catch(

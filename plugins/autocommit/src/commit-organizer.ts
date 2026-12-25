@@ -763,3 +763,146 @@ async function proposeCommitGroups(
 	}
 	return groups;
 }
+
+/**
+ * Reorganise a contiguous run of checkpoint commits anywhere in the recent history, not only at HEAD.
+ *
+ * `run.lo` and `run.hi` are the run's 0-based positions from HEAD (newest first). When the run starts at HEAD it is
+ * reorganised with a soft reset (the same path as the end of a run). When commits sit above it, those commits are
+ * preserved: the work tree is hard-reset to the commit before the run, the run's combined diff is reorganised into new
+ * commits, and then each commit from above the run is cherry-picked back on top (oldest first). On any failure the
+ * original HEAD is restored. Pushed history (at or below the upstream tip) is never rewritten.
+ */
+export async function reorganiseCheckpointRange(
+	config: AutocommitConfig,
+	store: ReorganiserStore,
+	complete: CompleteText,
+	run: { readonly lo: number; readonly hi: number },
+	messages: ReadonlyArray<unknown> = [],
+): Promise<OrganizerResult> {
+	const events: PipelineEvent[] = [];
+	const { lo, hi } = run;
+	const checkpointCount = hi - lo + 1;
+	resolveLanguageFromMessages(config, messages);
+
+	// Remote-tip guard: never rewrite commits at or below the upstream tip.
+	const aheadCount = await store.getUpstreamAheadCount();
+	if (aheadCount !== null && hi >= aheadCount) {
+		const remoteTipLabel = aheadCount === 0 ? "現在のHEAD" : `HEAD~${aheadCount}`;
+		events.push({
+			type: "error",
+			message:
+				`autocommit: 整理対象のチェックポイントがリモート先端（${remoteTipLabel}）まで達しているため中止しました。` +
+				"push 済みの履歴は書き換えません。",
+		});
+		events.push({ type: "stage-changed", hasChanges: await store.checkUncommittedChanges() });
+		return { events, organised: false };
+	}
+
+	if (lo === 0) {
+		// Fast path: the run starts at HEAD, so a soft reset leaves everything staged.
+		await store.resetSoft(hi + 1);
+		if (await abortAboveHardCap(store, events)) {
+			return { events, organised: false };
+		}
+		const organised = await commitProposedRange(config, store, complete, checkpointCount, events);
+		events.push({ type: "stage-changed", hasChanges: await store.checkUncommittedChanges() });
+		return { events, organised };
+	}
+
+	// Slow path: commits sit above the run and must survive.
+	if (await store.checkUncommittedChanges()) {
+		events.push({
+			type: "error",
+			message:
+				"autocommit: 未コミットの変更があるため、HEAD にないチェックポイントの整理を中止しました。" +
+				"先にコミットするか stash してください。",
+		});
+		events.push({ type: "stage-changed", hasChanges: true });
+		return { events, organised: false };
+	}
+
+	const recent = await store.listRecentCommits(hi + 2);
+	if (recent.length <= hi + 1) {
+		events.push({ type: "error", message: "autocommit: 整理対象のコミット情報を取得できませんでした。" });
+		return { events, organised: false };
+	}
+	const beforeSha = recent[hi + 1]?.sha;
+	const rangeTipSha = recent[lo]?.sha;
+	const originalHead = recent[0]?.sha;
+	if (beforeSha === undefined || rangeTipSha === undefined || originalHead === undefined) {
+		events.push({ type: "error", message: "autocommit: 整理対象のコミット情報を取得できませんでした。" });
+		return { events, organised: false };
+	}
+	// Oldest first, so each cherry-pick lands on the one before it.
+	const aboveShas = recent
+		.slice(0, lo)
+		.map((commit) => commit.sha)
+		.reverse();
+
+	try {
+		await store.hardReset(beforeSha);
+		const applied = await store.applyRangeDiff(beforeSha, rangeTipSha);
+		if (!applied.success) {
+			throw new Error(`範囲の差分適用に失敗しました — ${applied.error || "不明なエラー"}`);
+		}
+		if (await abortAboveHardCap(store, events)) {
+			await store.hardReset(originalHead).catch(() => {});
+			events.push({ type: "stage-changed", hasChanges: await store.checkUncommittedChanges() });
+			return { events, organised: false };
+		}
+		const committed = await commitProposedRange(config, store, complete, checkpointCount, events);
+		if (!committed) {
+			throw new Error("分割にもフォールバックにも失敗しました");
+		}
+		for (const sha of aboveShas) {
+			const cherry = await store.cherryPick(sha);
+			if (!cherry.success) {
+				throw new Error(`上のコミットの復元（cherry-pick）に失敗しました — ${cherry.error || "不明なエラー"}`);
+			}
+		}
+		events.push({ type: "stage-changed", hasChanges: await store.checkUncommittedChanges() });
+		return { events, organised: true };
+	} catch (error) {
+		await store.hardReset(originalHead).catch(() => {});
+		const message = error instanceof Error ? error.message : String(error);
+		events.push({
+			type: "error",
+			message: `autocommit: 範囲の再編成に失敗しました（操作前の状態に復元済み）— ${message}`,
+		});
+		events.push({ type: "stage-changed", hasChanges: await store.checkUncommittedChanges() });
+		return { events, organised: false };
+	}
+}
+
+/** Propose groups for the staged range, commit them (or fall back to one commit); true when something was committed. */
+async function commitProposedRange(
+	config: AutocommitConfig,
+	store: ReorganiserStore,
+	complete: CompleteText,
+	checkpointCount: number,
+	events: PipelineEvent[],
+): Promise<boolean> {
+	try {
+		const groups = await proposeCommitGroups(config, store, "", complete);
+		if (groups.length === 0) {
+			await fallbackSingleCommit(config, store, events, complete, NO_GROUPS_REASON);
+			events.push({ type: "organised", checkpointCount, commitCount: 1 });
+			return true;
+		}
+		const actual = await commitGroups(store, groups, events);
+		events.push({ type: "organised", checkpointCount, commitCount: actual });
+		return true;
+	} catch (error) {
+		const cause = error instanceof Error ? error.message : String(error);
+		try {
+			await store.stageAll();
+			await fallbackSingleCommit(config, store, events, complete, `split failed — ${cause}`);
+			events.push({ type: "organised", checkpointCount, commitCount: 1 });
+			return true;
+		} catch {
+			events.push({ type: "error", message: `autocommit: 範囲の再編成に失敗しました — ${cause}` });
+			return false;
+		}
+	}
+}

@@ -41,6 +41,10 @@ export interface ReorganiserStore {
 		marker: string,
 	): Promise<Array<{ sha: string; subject: string; session: string | null; branch: string | null }>>;
 	applyCommitDiffToIndex(sha: string): Promise<{ success: boolean; error?: string }>;
+	hardReset(sha: string): Promise<void>;
+	applyRangeDiff(ancestor: string, descendant: string): Promise<{ success: boolean; error?: string }>;
+	cherryPick(sha: string): Promise<{ success: boolean; error?: string }>;
+	listRecentCommits(maxCount: number): Promise<Array<{ sha: string; subject: string }>>;
 	getUpstreamAheadCount(): Promise<number | null>;
 }
 
@@ -117,6 +121,18 @@ export class SessionGitStore implements CheckpointStore, ReorganiserStore {
 	}
 	applyCommitDiffToIndex(sha: string): Promise<{ success: boolean; error?: string }> {
 		return this.git.applyCommitDiffToIndex(sha, this.context);
+	}
+	hardReset(sha: string): Promise<void> {
+		return this.git.hardReset(sha, this.context);
+	}
+	applyRangeDiff(ancestor: string, descendant: string): Promise<{ success: boolean; error?: string }> {
+		return this.git.applyRangeDiff(ancestor, descendant, this.context);
+	}
+	cherryPick(sha: string): Promise<{ success: boolean; error?: string }> {
+		return this.git.cherryPick(sha, this.context);
+	}
+	listRecentCommits(maxCount: number): Promise<Array<{ sha: string; subject: string }>> {
+		return this.git.listRecentCommits(this.context, maxCount);
 	}
 	getUpstreamAheadCount(): Promise<number | null> {
 		return this.git.getUpstreamAheadCount(this.context);
