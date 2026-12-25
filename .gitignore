@@ -8,6 +8,7 @@
 !.gitignore
 !/LICENSE
 !/README.md
+!/README.ja.md
 !/package.json
 !/package-lock.json
 
