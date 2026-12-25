@@ -82,7 +82,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	const anchorEntry = anchor?.entry;
 	const summary = savedSummaryOf(mine);
 
-	const [pickerOpen, setPickerOpen] = useState(anchor === undefined);
+	const [pickerOpen, setPickerOpen] = useState(false);
 	const [comments, setComments] = useState<readonly SummaryComment[] | undefined>(undefined);
 	const [commentsLoading, setCommentsLoading] = useState(false);
 	const [commentsError, setCommentsError] = useState<string | undefined>(undefined);
