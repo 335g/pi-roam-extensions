@@ -18,10 +18,11 @@ Summarizes a session's conversation from a chosen start comment through the newe
     summarizes from it through the newest comment right away and keeps it as the caller's start comment. **Summarize
     from the newest comment** does the same from the newest one; **Change start comment…** picks another at any time;
     **Load older comments** loads earlier comments above the listed ones.
-- **A speaker-separated summary**: the summary runs in a hidden, tool-less conversation (on the session's model,
-  never registered on the session's agent thing) whose prompt labels every comment with its speaker and whose
+- **A short, speaker-separated summary**: the summary runs in a hidden, tool-less conversation (on the session's
+  model, never registered on the session's agent thing) whose prompt labels every comment with its speaker and whose
   instructions require every point to name that speaker, never merging different people (two people with the same
-  name get `#1` and `#2`). The Markdown answer shows in the pane.
+  name get `#1` and `#2`). The Markdown answer shows in the pane as three short sections — **Background**,
+  **Conclusion**, **Process** (headed in the conversation's language) — each in 2–3 one-line bullets at most.
 - **Newer comments on demand**: when the main conversation has newer comments than the summary covered, the pane
   says so and offers **Update summary** (or **Summarize again** for the same range).
 - **Per person, kept on the session's worker**: each person's start comment and summary conversation live in the
