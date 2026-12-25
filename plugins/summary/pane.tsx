@@ -89,6 +89,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	const newestMain = newestEntryOf(mainView);
 
 	const anchor = state.anchor;
+	const anchorEntry = anchor?.entry;
 	const summary: SavedSummary | undefined =
 		state.summary !== undefined && anchor !== undefined && state.summary.anchor === anchor.entry
 			? state.summary
@@ -116,18 +117,13 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 		setCommentsError(undefined);
 		void action
 			.overlap((ctx) =>
-				control.comments(
-					{ limit: COMMENTS_LIMIT, ...(before === undefined ? {} : { before }) },
-					ctx,
-				),
+				control.comments({ limit: COMMENTS_LIMIT, ...(before === undefined ? {} : { before }) }, ctx),
 			)
 			.then((result) => {
 				if (ticket !== commentsTicket.current) return;
 				setCommentsLoading(false);
 				if (result.kind === "done") {
-					setComments((current) =>
-						before === undefined ? result.value : [...(current ?? []), ...result.value],
-					);
+					setComments((current) => (before === undefined ? result.value : [...(current ?? []), ...result.value]));
 				} else {
 					setCommentsError(result.error);
 				}
@@ -167,19 +163,21 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 
 	const showPicker = pickerOpen || anchor === undefined;
 
-	// Loads the comment list the first time the picker shows (and for each new session/control).
+	// Loads the comment list the first time the picker shows (and for each new session/control); a failure waits for
+	// the retry button instead of loading again by itself.
 	useEffect(() => {
-		if (!showPicker || control === undefined || comments !== undefined || commentsLoading) return;
+		if (!showPicker || control === undefined || comments !== undefined || commentsLoading || commentsError !== undefined)
+			return;
 		loadRef.current();
-	}, [showPicker, control, comments, commentsLoading]);
+	}, [showPicker, control, comments, commentsLoading, commentsError]);
 
 	// An anchor set before (by the hotkey or the composer button) or picked elsewhere starts its summary on opening.
 	useEffect(() => {
-		if (control === undefined || anchor === undefined || summary !== undefined) return;
-		if (pinnedOnly.current === anchor.entry || autoFor.current === anchor.entry) return;
-		autoFor.current = anchor.entry;
-		startRef.current(anchor.entry);
-	}, [control, anchor?.entry, summary]);
+		if (control === undefined || anchorEntry === undefined || summary !== undefined) return;
+		if (pinnedOnly.current === anchorEntry || autoFor.current === anchorEntry) return;
+		autoFor.current = anchorEntry;
+		startRef.current(anchorEntry);
+	}, [control, anchorEntry, summary]);
 
 	/** Picks `comment` as the start and summarizes from it through the newest comment. */
 	const chooseComment = (comment: SummaryComment) => {
@@ -238,7 +236,16 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 					)}
 				</div>
 				<p className={styles.note}>{t("pickHint")}</p>
-				{commentsError === undefined ? null : <ErrorLine text={commentsError} />}
+				{commentsError === undefined ? null : (
+					<>
+						<ErrorLine text={commentsError} />
+						<div>
+							<Button hierarchy="secondary" onClick={() => loadComments()}>
+								{t("retry")}
+							</Button>
+						</div>
+					</>
+				)}
 				{commentsLoading && comments === undefined ? <p className={styles.note}>{t("pickLoading")}</p> : null}
 				{comments === undefined ? null : comments.length === 0 ? (
 					<p className={styles.note}>{t("pickEmpty")}</p>
@@ -254,11 +261,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 								data-summary-comment={comment.entry}
 								key={comment.entry}
 							>
-								<button
-									className={styles.commentPick}
-									onClick={() => chooseComment(comment)}
-									type="button"
-								>
+								<button className={styles.commentPick} onClick={() => chooseComment(comment)} type="button">
 									<span className={styles.commentSpeaker}>
 										{comment.kind === "ai" ? (
 											<SmartToyIcon />
@@ -272,11 +275,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 									</span>
 									<span className={styles.commentExcerpt}>{comment.excerpt}</span>
 								</button>
-								<IconButton
-									aria-label={t("setStart")}
-									hierarchy="tertiary"
-									onClick={() => pinComment(comment)}
-								>
+								<IconButton aria-label={t("setStart")} hierarchy="tertiary" onClick={() => pinComment(comment)}>
 									<KeepIcon />
 								</IconButton>
 							</div>
@@ -285,10 +284,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 				)}
 				{comments !== undefined && comments.length >= COMMENTS_LIMIT ? (
 					<div>
-						<Button
-							hierarchy="tertiary"
-							onClick={() => loadComments(comments.at(-1)?.entry)}
-						>
+						<Button hierarchy="tertiary" onClick={() => loadComments(comments.at(-1)?.entry)}>
 							{commentsLoading ? t("pickLoading") : t("pickLoadOlder")}
 						</Button>
 					</div>
@@ -349,10 +345,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 					</div>
 					<div className={styles.actions}>
 						{anchor === undefined ? null : (
-							<Button
-								hierarchy="tertiary"
-								onClick={() => setPickerOpen((open) => !open)}
-							>
+							<Button hierarchy="tertiary" onClick={() => setPickerOpen((open) => !open)}>
 								{pickerOpen ? t("pickClose") : t("pickChange")}
 							</Button>
 						)}
@@ -385,15 +378,12 @@ function SummaryWatch({
 	readonly onRestart: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const feed = useHeld(
-		AgentConversation,
-		{ session, conversation: conversation as ConversationKey },
-		VIEW_READ,
-	);
+	const feed = useHeld(AgentConversation, { session, conversation: conversation as ConversationKey }, VIEW_READ);
 	const view = feed.kind === "ready" ? (feed.held.data.view as ConversationView | null) : undefined;
 	const busy = view !== null && view !== undefined && busyOf(view);
 	const failure = view !== null && view !== undefined ? failureOf(view) : undefined;
-	const answerText = view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
+	const answerText =
+		view !== null && view !== undefined && !busy && failure === undefined ? lastAnswerText(view) : undefined;
 	const stale = newestMain !== undefined && newestMain > through;
 	const again = (
 		<div className={styles.actions}>

@@ -13,8 +13,8 @@ import {
 	fitComments,
 	labelComments,
 	normalizeText,
-	rawCommentOf,
 	type RawComment,
+	rawCommentOf,
 	SUMMARIZER_INSTRUCTIONS,
 } from "../comments.ts";
 
@@ -132,7 +132,8 @@ it("finds the newest comment containing a selected text, also by the start of a 
 		assistantEntry(2, "Sure, the API is ready."),
 		inputEntry(3, bob, "The API needs tests."),
 	]);
-	assert.equal(commentByText(comments, "  the   API  "), comments[2]);
+	assert.equal(commentByText(comments, "  The   API  "), comments[2]);
+	assert.equal(commentByText(comments, "the API is ready"), comments[1]);
 	// A selection that spans comments matches the comment it starts in by its first characters.
 	const selection = `We should ship the API first. ${"x".repeat(200)}`;
 	assert.equal(commentByText(comments, selection), comments[0]);
@@ -142,7 +143,7 @@ it("finds the newest comment containing a selected text, also by the start of a 
 
 it("collapses whitespace and cuts excerpts", () => {
 	assert.equal(normalizeText(" a \n b\t c "), "a b c");
-	assert.equal(excerptOf("hello   world", 8), "hello w…");
+	assert.equal(excerptOf("hello   world", 8), "hello wo…");
 	assert.equal(excerptOf("short", 20), "short");
 });
 

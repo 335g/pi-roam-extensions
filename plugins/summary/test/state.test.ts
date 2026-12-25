@@ -2,12 +2,7 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import {
-	parseSummaryState,
-	serializeSummaryState,
-	withAnchor,
-	withoutAnchor,
-} from "../state.ts";
+import { parseSummaryState, serializeSummaryState, withAnchor, withoutAnchor } from "../state.ts";
 
 const anchor = { entry: 12, speaker: "Alice", excerpt: "Ship the API first." };
 const summary = { conversation: "77", anchor: 12, through: 20 };

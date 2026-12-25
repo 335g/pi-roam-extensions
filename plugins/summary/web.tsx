@@ -8,8 +8,8 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AutoAwesomeIcon,
-	type Command,
 	CloseSmallIcon,
+	type Command,
 	command,
 	KeepIcon,
 	useAction,
@@ -23,6 +23,7 @@ import {
 	type ComposerButtonProps,
 	composerPart,
 	SessionParts,
+	type SideCommandsProps,
 	sidePart,
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -67,39 +68,24 @@ export default defineFacet((_host, self) => {
 			icon: AutoAwesomeIcon,
 			component: SummaryPaneView,
 			placement: "beside",
+			commands: SummaryCommands,
 		}),
 	]);
 	self.contribute(Translations, messages.translations);
 });
 
 /**
- * The composer button (beside Send): opens the session's Summary side pane, and carries the session's commands so the
- * hotkey sets the start comment from the transcript's selection or the newest comment. Shown for the main
- * conversation's composer only.
+ * The session area's commands (`sidePart`'s `commands`): mounted by the host in the session frame's command scope, so
+ * the command menu and the hotkey act on the main conversation whichever pane has the focus.
  */
-function SummaryButton({ where }: ComposerButtonProps) {
-	if (where.session === undefined) return null;
-	return <SummaryButtonFor conversation={where.conversation} session={where.session} />;
-}
-
-function SummaryButtonFor({
-	session,
-	conversation,
-}: {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey | undefined;
-}) {
-	const side = useSessionSide();
-	const { t } = useMessages(messages);
-	const main = useMainConversation(session);
-	const mainKey = main.kind === "ready" ? main.main : undefined;
+function SummaryCommands({ session, open }: SideCommandsProps<undefined>) {
 	const [, setStored] = usePageSlot(SummaryStateSlot, session);
 	const hold = useHeld(Summary, { session }, NO_READ);
 	const control = hold.kind === "ready" ? hold.held.can.send : undefined;
 	const action = useAction(control);
-
-	const open = side === undefined ? undefined : () => side.open(SummaryPane);
-	const setStart =
+	useCommand(OpenSummary, () => open());
+	useCommand(
+		SetSummaryStart,
 		control === undefined
 			? undefined
 			: () => {
@@ -119,14 +105,35 @@ function SummaryButtonFor({
 								),
 							);
 						});
-				};
-	useCommand(OpenSummary, open);
-	useCommand(SetSummaryStart, setStart);
+				},
+	);
+	return null;
+}
 
+/**
+ * The composer button (beside Send): opens the session's Summary side pane. Shown for the main conversation's
+ * composer only.
+ */
+function SummaryButton({ where }: ComposerButtonProps) {
+	if (where.session === undefined) return null;
+	return <SummaryButtonFor conversation={where.conversation} session={where.session} />;
+}
+
+function SummaryButtonFor({
+	session,
+	conversation,
+}: {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey | undefined;
+}) {
+	const side = useSessionSide();
+	const { t } = useMessages(messages);
+	const main = useMainConversation(session);
+	const mainKey = main.kind === "ready" ? main.main : undefined;
 	if (side === undefined) return null;
 	if (conversation !== undefined && mainKey !== undefined && conversation !== mainKey) return null;
 	return (
-		<IconButton aria-label={t("open")} hierarchy="tertiary" onClick={open} title={t("open")}>
+		<IconButton aria-label={t("open")} hierarchy="tertiary" onClick={() => side.open(SummaryPane)} title={t("open")}>
 			<AutoAwesomeIcon />
 		</IconButton>
 	);
@@ -158,12 +165,7 @@ function SummaryAnchorChipFor({
 	if (anchor === undefined) return null;
 	return (
 		<div className={styles.anchorChip} data-summary-anchor-chip="">
-			<button
-				className={styles.anchorOpen}
-				onClick={() => side?.open(SummaryPane)}
-				title={t("open")}
-				type="button"
-			>
+			<button className={styles.anchorOpen} onClick={() => side?.open(SummaryPane)} title={t("open")} type="button">
 				<KeepIcon />
 				<span className={styles.anchorLabel}>
 					{t("anchorPrefix")}: {anchor.speaker}

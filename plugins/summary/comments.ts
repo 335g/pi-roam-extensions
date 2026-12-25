@@ -97,9 +97,7 @@ export function rawCommentOf(entry: EntryLike | undefined): RawComment | undefin
 			baseSpeaker: nameOf(author.name, "Someone"),
 			kind: "person",
 			text,
-			...(typeof chat.sentAt === "number" && Number.isFinite(chat.sentAt)
-				? { at: Math.trunc(chat.sentAt) }
-				: {}),
+			...(typeof chat.sentAt === "number" && Number.isFinite(chat.sentAt) ? { at: Math.trunc(chat.sentAt) } : {}),
 		};
 	}
 	const message = asMessage(entry.model?.[0]);
@@ -179,8 +177,13 @@ export function labelComments(raw: readonly RawComment[]): Comment[] {
 	}
 	const labels = new Map<string, string>();
 	for (const [base, keys] of keysByBase) {
-		if (keys.length === 1) labels.set(keys[0]!, base);
-		else keys.forEach((key, index) => labels.set(key, `${base} #${index + 1}`));
+		if (keys.length === 1) {
+			labels.set(keys[0]!, base);
+		} else {
+			keys.forEach((key, index) => {
+				labels.set(key, `${base} #${index + 1}`);
+			});
+		}
 	}
 	return raw.map((comment) => ({
 		entry: comment.entry,
@@ -215,14 +218,17 @@ export function excerptOf(text: string, max = 200): string {
 }
 
 /**
- * The newest comment that contains the selected text; a longer selection (one spanning comments) is also tried by its
- * first 120 characters, which lie in the comment it starts in. `undefined` when no comment contains it.
+ * The newest comment that contains the selected text. A longer selection (one that spans comments) is also tried by
+ * shorter and shorter beginnings of it, so the comment the selection starts in is found. `undefined` when no comment
+ * contains it.
  */
 export function commentByText(comments: readonly Comment[], selected: string): Comment | undefined {
 	const needle = normalizeText(selected);
 	if (needle === "") return undefined;
 	const needles = [needle];
-	if (needle.length > 120) needles.push(needle.slice(0, 120));
+	for (const size of [120, 60, 30, 12]) {
+		if (needle.length > size) needles.push(needle.slice(0, size));
+	}
 	for (const candidate of needles) {
 		for (let at = comments.length - 1; at >= 0; at--) {
 			const comment = comments[at]!;

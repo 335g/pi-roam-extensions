@@ -206,10 +206,7 @@ async function listComments(
 	ctx: Context,
 ): Promise<SummaryComment[]> {
 	const comments = await scanCommentsDescending(conversation, before, ctx);
-	return comments
-		.slice(-limit)
-		.reverse()
-		.map(shownComment);
+	return comments.slice(-limit).reverse().map(shownComment);
 }
 
 /** Finds the comment containing `text` (the newest match), or the newest comment when no text is given. */
@@ -295,12 +292,7 @@ async function commentsFrom(conversation: Conversation, anchor: number, ctx: Con
 	const raw: RawComment[] = [];
 	let cursor: EntryCursor | undefined;
 	for (let pages = 0; pages < SUMMARY_PAGES; pages++) {
-		const page = await conversation.entries(
-			{ order: "ascending", minEntryId: anchor as EntryId },
-			PAGE,
-			cursor,
-			ctx,
-		);
+		const page = await conversation.entries({ order: "ascending", minEntryId: anchor as EntryId }, PAGE, cursor, ctx);
 		for (const entry of page.items) {
 			const comment = rawCommentOf(entry as EntryRecord);
 			if (comment !== undefined) raw.push(comment);
