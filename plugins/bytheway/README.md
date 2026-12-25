@@ -1,5 +1,7 @@
 # By the way
 
+English | [日本語](./README.ja.md)
+
 A side space to ask questions about the session without changing it, then shape what you settled into one message for
 the main conversation.
 

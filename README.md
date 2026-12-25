@@ -1,5 +1,7 @@
 # pi-roam-plugins
 
+English | [日本語](./README.ja.md)
+
 Pi Roam plugins by 335g. Each folder under `plugins/` is one plugin, built and tested with
 `@earendil-works/pi-roam`.
 

@@ -1,5 +1,7 @@
 # Answer
 
+English | [日本語](./README.ja.md)
+
 Extract the questions and decisions that need your answer from the last AI comment, answer them with recommended
 choices or free input, and send the automatically composed prompt to the main conversation.
 

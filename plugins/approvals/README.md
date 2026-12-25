@@ -1,5 +1,7 @@
 # Bash approvals
 
+English | [日本語](./README.ja.md)
+
 A Pi Roam plugin that puts a person between the agent and its bash commands. You write flexible **rules** (verdict
 patterns, folder-scoped blocks, and inheritance between places); a command the rules allow runs at once, one they deny
 is refused, and one they ask about waits until a person in the session says yes or no, on the request's card under the

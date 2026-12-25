@@ -1,5 +1,7 @@
 # Autocommit
 
+English | [日本語](./README.ja.md)
+
 Commits the agent's changes automatically as checkpoints, then reorganises them into logical Conventional Commits when
 the run ends, so you never have to write a commit message.
 

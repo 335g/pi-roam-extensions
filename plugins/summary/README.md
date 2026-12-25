@@ -1,5 +1,7 @@
 # Summary
 
+English | [日本語](./README.ja.md)
+
 Summarizes a session's conversation from a chosen start comment through the newest comment, keeping every speaker
 (people and AI) apart. Each person of a shared session has their own start comment and summary.
 
