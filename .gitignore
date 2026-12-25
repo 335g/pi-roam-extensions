@@ -11,11 +11,11 @@
 !/package-lock.json
 
 # 各プラグインのソースコード・設定・ドキュメント
-!/packages/**/*.ts
-!/packages/**/*.tsx
-!/packages/**/*.css
-!/packages/**/*.json
-!/packages/**/*.md
+!/plugins/**/*.ts
+!/plugins/**/*.tsx
+!/plugins/**/*.css
+!/plugins/**/*.json
+!/plugins/**/*.md
 
 # 明示的拒否
 node_modules/

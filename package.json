@@ -1,10 +1,10 @@
 {
-	"name": "pi-roam-extensions",
+	"name": "pi-roam-plugins",
 	"private": true,
 	"type": "module",
-	"workspaces": ["packages/*"],
+	"workspaces": ["plugins/*"],
 	"chord": {
-		"plugins": ["packages/*"]
+		"plugins": ["plugins/*"]
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
