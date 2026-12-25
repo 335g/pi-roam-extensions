@@ -22,6 +22,7 @@ import { BACKSTOP_REORGANISE_AT } from "./commit-policy.ts";
 import { configFromSettings } from "./config.ts";
 import { execInEnv, GitOperations } from "./git-operations.ts";
 import { completeTextWithModels, type ModelRef } from "./llm.ts";
+import { readableText } from "./readable.ts";
 import { SessionGitStore } from "./store.ts";
 import { appendOrganiseTrace, eventLines } from "./trace.ts";
 
@@ -141,7 +142,7 @@ export async function reorganisePending(deps: WorkDeps, mode: "afterRun" | "manu
 		return await reorganiseInRepo(deps, repo, mode, messages, deps.sessionId);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		const lines = [`autocommit: reorganisation failed — ${message}`];
+		const lines = [readableText(`autocommit: reorganisation failed — ${message}`) || "reorganisation failed"];
 		await writeNotice(deps.open, deps.conversationId, notice(false, 0, 0, lines), deps.context).catch(() => {});
 		return { organised: false, checkpointCount: 0, commitCount: 0, lines };
 	}
@@ -168,7 +169,8 @@ async function reorganiseInRepo(
 	const answer = answerOf(result);
 
 	if (reported || mode === "manual") {
-		const lines = answer.lines.length > 0 ? answer.lines : ["autocommit: no checkpoint commits to organise."];
+		const lines =
+			answer.lines.length > 0 ? answer.lines : [readableText("autocommit: no checkpoint commits to organise.")];
 		const gitDir = await repo.git.getGitDir(deps.context);
 		if (gitDir !== null) {
 			await appendOrganiseTrace(repo.env, gitDir, { mode, session: deps.sessionId, result }, deps.context).catch(
@@ -204,7 +206,9 @@ function answerOf(result: OrganizerResult): OrganiseAnswer {
 		organised: result.organised,
 		checkpointCount,
 		commitCount,
-		lines: eventLines(result.events),
+		lines: eventLines(result.events)
+			.map(readableText)
+			.filter((line) => line !== ""),
 	};
 }
 

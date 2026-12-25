@@ -10,7 +10,9 @@
 .head {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	flex-wrap: wrap;
+	column-gap: var(--semantic-dimension-space-gap-small);
+	row-gap: var(--semantic-dimension-space-gap-small);
 }
 
 .icon {
@@ -23,22 +25,26 @@
 .label {
 	flex: none;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 	font-weight: var(--semantic-font-weight-ui-selected);
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
 
 .summary {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.summaryFailed {
+	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
 }
 
 .details {
 	margin: 0;
-	padding: 0;
-	list-style: none;
+	padding: 0 0 0 calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+	list-style: disc;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
@@ -47,6 +53,11 @@
 }
 
 .line {
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+.line::marker {
+	color: var(--semantic-color-text-secondary);
 }

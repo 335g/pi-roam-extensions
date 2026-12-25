@@ -5,6 +5,7 @@
 import type { Api, Model } from "@earendil-works/pi-roam/v1";
 import type { Models } from "@earendil-works/pi-roam/v1/worker";
 import type { AutocommitConfig } from "./config.ts";
+import { readableText } from "./readable.ts";
 
 /** One one-shot completion: the system prompt and the user content go in, the answer text comes out. */
 export type CompleteText = (systemPrompt: string, userContent: string) => Promise<string>;
@@ -77,9 +78,10 @@ export function completeTextWithModels(
 			signal ? { signal } : undefined,
 		);
 		if (message.stopReason === "error" || message.stopReason === "aborted") {
-			const detail =
+			const raw =
 				(message as { errorMessage?: string }).errorMessage ??
 				(message.stopReason === "aborted" ? "aborted" : "unknown error");
+			const detail = readableText(raw) || "unknown error";
 			throw new Error(`LLM request failed: ${detail}`);
 		}
 		const text = assistantText(message.content);

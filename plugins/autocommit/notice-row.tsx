@@ -1,6 +1,7 @@
 // A reorganisation's outcome in the transcript (`g335g.autocommit.notice`): a bordered system card of its own, never
-// an agent or person message: an icon and the Autocommit label, the counts (or that it did not finish), and each line
-// it reported (a fallback, a merge with the previous group, an error) in muted secondary text.
+// an agent or person message: an icon, the Autocommit label and the one-line outcome; any further notes (a fallback,
+// a merge, an error) follow as short readable lines in muted text. Messages are cleaned before they get here
+// (`src/readable.ts`): JSON error bodies are never shown as they came.
 
 import { Card } from "@earendil-works/elanor-react";
 import { HistoryIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
@@ -24,8 +25,8 @@ export function NoticeRow({ entry }: EntryRendererProps<OrganiseNoticeData>) {
 			<div className={styles.head}>
 				<HistoryIcon aria-hidden="true" className={styles.icon} />
 				<span className={styles.label}>{t("noticeTitle")}</span>
+				<span className={ok ? styles.summary : styles.summaryFailed}>{summary}</span>
 			</div>
-			<p className={styles.summary}>{summary}</p>
 			{lines.length === 0 ? null : (
 				<ul className={styles.details}>
 					{lines.map((line, index) => (
