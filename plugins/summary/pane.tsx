@@ -166,7 +166,13 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 	// Loads the comment list the first time the picker shows (and for each new session/control); a failure waits for
 	// the retry button instead of loading again by itself.
 	useEffect(() => {
-		if (!showPicker || control === undefined || comments !== undefined || commentsLoading || commentsError !== undefined)
+		if (
+			!showPicker ||
+			control === undefined ||
+			comments !== undefined ||
+			commentsLoading ||
+			commentsError !== undefined
+		)
 			return;
 		loadRef.current();
 	}, [showPicker, control, comments, commentsLoading, commentsError]);
