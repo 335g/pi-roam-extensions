@@ -162,7 +162,7 @@ async function reorganiseInRepo(
 ): Promise<OrganiseAnswer> {
 	const config = configFromSettings(deps.settings);
 	const complete = deps.models
-		? completeTextWithModels(deps.models, config, deps.sessionModel)
+		? completeTextWithModels(deps.models, config, deps.sessionModel, { sessionId: deps.sessionId })
 		: async (): Promise<string> => {
 				throw new Error("No model available");
 			};

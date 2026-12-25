@@ -3,7 +3,7 @@
 // used. The prompt modules receive a `CompleteText` closure; this module builds it.
 
 import type { Api, Model } from "@earendil-works/pi-roam/v1";
-import type { Models } from "@earendil-works/pi-roam/v1/worker";
+import type { Models, ModelsSimpleStreamOptions } from "@earendil-works/pi-roam/v1/worker";
 import type { AutocommitConfig } from "./config.ts";
 import { readableText } from "./readable.ts";
 
@@ -54,6 +54,30 @@ export function assistantText(content: ReadonlyArray<unknown>): string {
 	return texts.join("\n").trim();
 }
 
+/** Whether `model` is served by opencode (whose requests must carry the session and client headers to be routed). */
+export function isOpencodeModel(model: Model<Api>): boolean {
+	return (
+		model.provider === "opencode" || model.provider === "opencode-go" || (model.baseUrl ?? "").includes("opencode.ai")
+	);
+}
+
+/**
+ * The request options for one completion: the abort signal, the session id (pi-ai sends it as
+ * `x-opencode-session` for opencode's routing) and, for opencode, the client attribution header pi sends
+ * (`x-opencode-client: pi`). Without the session id opencode answers `400 MissingSessionID`.
+ */
+export function completionOptions(
+	model: Model<Api>,
+	sessionId: string | undefined,
+	signal?: AbortSignal,
+): ModelsSimpleStreamOptions | undefined {
+	const options: ModelsSimpleStreamOptions = {};
+	if (signal !== undefined) options.signal = signal;
+	if (sessionId !== undefined) options.sessionId = sessionId;
+	if (isOpencodeModel(model)) options.headers = { "x-opencode-client": "pi" };
+	return Object.keys(options).length === 0 ? undefined : options;
+}
+
 /**
  * Build the `CompleteText` for one reorganisation: resolve the model per call (the settings may change between runs),
  * call `models.completeSimple`, and turn an error stop or empty answer into a thrown error.
@@ -62,7 +86,7 @@ export function completeTextWithModels(
 	models: Models,
 	config: AutocommitConfig,
 	sessionModel: ModelRef | undefined,
-	signal?: AbortSignal,
+	options: { readonly signal?: AbortSignal; readonly sessionId?: string } = {},
 ): CompleteText {
 	return async (systemPrompt, userContent) => {
 		const model = resolveCommitModel(models, config, sessionModel);
@@ -75,7 +99,7 @@ export function completeTextWithModels(
 				systemPrompt,
 				messages: [{ role: "user", content: userContent, timestamp: Date.now() }],
 			},
-			signal ? { signal } : undefined,
+			completionOptions(model, options.sessionId, options.signal),
 		);
 		if (message.stopReason === "error" || message.stopReason === "aborted") {
 			const raw =
