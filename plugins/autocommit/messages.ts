@@ -13,7 +13,7 @@ export const messages = autocommitPlugin.messages({
 			"While on, changes the agent makes are committed as checkpoints after each round of tools, then reorganised into logical Conventional Commits when the run ends. The agent's own git commit and reset --hard are blocked, and a push reorganises the pending checkpoints first.",
 		model: "Commit message model",
 		modelHelp:
-			'Model in "provider/modelId" format (e.g. "anthropic/claude-sonnet-4"). Leave empty to use the session\'s model.',
+			"The model that writes commit messages. With no model chosen (No model), the session's own model is used.",
 		lang: "Commit message language",
 		langHelp:
 			'"auto" detects the language from the conversation (Japanese, Korean, Chinese, Russian by script; others fall back to English). Any other value — a code such as "ja" or a language name — fixes that language.',
@@ -43,8 +43,7 @@ export const messages = autocommitPlugin.messages({
 		enableHelp:
 			"有効のあいだ、エージェントのツール実行のたびに変更をチェックポイントとしてコミットし、実行が終わったら Conventional Commits に整理します。エージェント自身による git commit と reset --hard はブロックし、push の前には未整理のチェックポイントを先に整理します。",
 		model: "コミットメッセージのモデル",
-		modelHelp:
-			'"provider/modelId" 形式（例: "anthropic/claude-sonnet-4"）。空のままならセッションのモデルを使います。',
+		modelHelp: "コミットメッセージを書くモデルです。選ばず「モデルなし」にするとセッションのモデルを使います。",
 		lang: "コミットメッセージの言語",
 		langHelp:
 			'"auto" は会話の言語を判定します（文字種で日本語・韓国語・中国語・ロシア語。それ以外は英語）。"ja" などのコードや言語名を書くとその言語に固定します。',

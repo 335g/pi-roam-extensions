@@ -6,9 +6,10 @@ the run ends, so you never have to write a commit message.
 ## What it adds
 
 - **The settings thing** (`g335g.autocommit.settings`, an override kind; Pi seeds one with Auto-commit off): a place's
-  Settings shows it. Fields: Auto-commit, the commit message model (`provider/modelId`, empty uses the session's model),
-  the commit message language (`auto` or a code/name), an optional path-glob-to-scope mapping, and whether to merge
-  into a similar previous commit group. The nearest held thing applies for sessions at and below its place.
+  Settings shows it. Fields: Auto-commit, the commit message model (picked with the model picker; No model uses the
+  session's model), the commit message language (`auto` or a code/name), an optional path-glob-to-scope mapping, and
+  whether to merge into a similar previous commit group. The nearest held thing applies for sessions at and below its
+  place.
 - **Checkpoint commits**: while Auto-commit is on, after each round of tools any change in the working tree is staged
   and committed as `wip(checkpoint): auto-commit` with a `Checkpoint-Session` trailer.
 - **Reorganisation**: when the agent's run ends, the pending checkpoints are soft-reset and split by the model into

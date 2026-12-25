@@ -12,10 +12,16 @@ import {
 	Text,
 	TextArea,
 } from "@earendil-works/elanor-react";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useState } from "react";
 import type { SettingsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { parseModelString } from "./src/llm.ts";
+
+/** The picker's thinking level kept while the form is open (the setting stores only the model). */
+type Thinking = ModelChoice["thinking"];
 
 /** What the part reads: its registration's `read` (`web.tsx`). */
 export const SETTINGS_READ = ["enable", "model", "lang", "scope", "mergeSimilarPrevious"] as const;
@@ -53,11 +59,30 @@ function scopeText(scope: Record<string, string>): string {
 	return Object.keys(scope).length === 0 ? "" : JSON.stringify(scope, null, 2);
 }
 
+/** The picker's value for a stored `provider/modelId` string; `null` when nothing is stored. */
+function modelChoice(model: string, thinking: Thinking): ModelChoice | null {
+	const parsed = parseModelString(model.trim());
+	if (parsed === null) return null;
+	// Stored as a plain "provider/modelId" string; the picker names them with the providers plugin's branded ids.
+	return {
+		provider: parsed.provider as ModelChoice["provider"],
+		model: parsed.modelId as ModelChoice["model"],
+		thinking,
+	};
+}
+
 /** The settings: a single form saved together (Save stays disabled until something changed). */
-export function SettingsForm({ held, readOnly }: ThingSettingsProps<typeof SettingsKind, typeof SETTINGS_READ>) {
+export function SettingsForm({
+	workspace,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof SettingsKind, typeof SETTINGS_READ>) {
 	const { enable, model, lang, scope, mergeSimilarPrevious } = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
+	const offered = useSessionModels(workspace, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	const [thinking, setThinking] = useState<Thinking>("off");
 	const { t } = useMessages(messages);
 	const [draft, setDraft] = useState<Draft>();
 	const [saving, setSaving] = useState(false);
@@ -123,18 +148,30 @@ export function SettingsForm({ held, readOnly }: ThingSettingsProps<typeof Setti
 			</SelectionControlAndLabel>
 			<Text className={undefined}>{t("enableHelp")}</Text>
 
-			<Field.Root>
-				<Field.Label>{t("model")}</Field.Label>
-				<Input
-					aria-describedby={undefined}
-					data-autocommit-model=""
-					disabled={edit === undefined || saving}
-					onValueChange={(value: string) => change({ model: value })}
-					placeholder="provider/modelId"
-					value={shown.model}
+			<Stack align="stretch" data-autocommit-model="" gap="small">
+				<Text>{t("model")}</Text>
+				<ModelPicker
+					models={models}
+					onChange={
+						edit === undefined || saving
+							? undefined
+							: (choice) => {
+									setThinking(choice.thinking);
+									change({ model: `${choice.provider}/${choice.model}` });
+								}
+					}
+					onNone={
+						edit === undefined || saving
+							? undefined
+							: () => {
+									setThinking("off");
+									change({ model: "" });
+								}
+					}
+					value={modelChoice(shown.model, thinking)}
 				/>
-				<Field.Description>{t("modelHelp")}</Field.Description>
-			</Field.Root>
+				<Text>{t("modelHelp")}</Text>
+			</Stack>
 
 			<Field.Root>
 				<Field.Label>{t("lang")}</Field.Label>
