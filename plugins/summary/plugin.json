@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "g335g.summary",
+	"version": "0.1.0",
+	"title": "Summary",
+	"description": "Summarizes a session's comments from a chosen start comment through the newest one, keeping every speaker (people and AI) separate.",
+	"requires": ["pi.transcript", "pi.sessions", "pi.harness"]
+}
