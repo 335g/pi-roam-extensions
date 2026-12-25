@@ -186,4 +186,10 @@ it("builds a prompt with speaker labels and an omission note", () => {
 	assert.ok(bounded.includes("1 comment omitted for length"));
 	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("exactly as labelled"));
 	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("never merge different people"));
+	// The output follows the /ketchup command's three sections (opening, what happened, waiting decisions).
+	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("### 冒頭"));
+	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("### 出来事"));
+	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("### 待っている判断"));
+	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("待っている判断はありません"));
+	assert.ok(SUMMARIZER_INSTRUCTIONS.includes("変わったことはありません"));
 });
