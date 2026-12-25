@@ -33,6 +33,7 @@ export const messages = autocommitPlugin.messages({
 		noticeTitle: "Autocommit",
 		noticeOrganised: (checkpoints: number, commits: number) =>
 			`Reorganised ${checkpoints} checkpoint(s) into ${commits} commit(s).`,
+		noticeDone: "Reorganisation finished.",
 		noticeFailed: "Reorganisation did not finish.",
 	},
 	ja: {
@@ -63,6 +64,7 @@ export const messages = autocommitPlugin.messages({
 		noticeTitle: "自動コミット",
 		noticeOrganised: (checkpoints: number, commits: number) =>
 			`チェックポイント ${checkpoints} 件を ${commits} 件のコミットに整理しました。`,
+		noticeDone: "整理が完了しました。",
 		noticeFailed: "整理は完了しませんでした。",
 	},
 });
