@@ -364,7 +364,12 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 							</Button>
 						)}
 						{anchor === undefined ? null : (
-							<IconButton aria-label={t("clearStart")} hierarchy="tertiary" onClick={clearStart}>
+							<IconButton
+								aria-label={t("clearStart")}
+								density="default"
+								hierarchy="tertiary"
+								onClick={clearStart}
+							>
 								<CloseSmallIcon />
 							</IconButton>
 						)}

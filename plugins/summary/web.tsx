@@ -125,7 +125,13 @@ function SummaryButtonFor({
 	if (side === undefined) return null;
 	if (conversation !== undefined && mainKey !== undefined && conversation !== mainKey) return null;
 	return (
-		<IconButton aria-label={t("open")} hierarchy="tertiary" onClick={() => side.open(SummaryPane)} title={t("open")}>
+		<IconButton
+			aria-label={t("open")}
+			density="default"
+			hierarchy="tertiary"
+			onClick={() => side.open(SummaryPane)}
+			title={t("open")}
+		>
 			<AutoAwesomeIcon />
 		</IconButton>
 	);

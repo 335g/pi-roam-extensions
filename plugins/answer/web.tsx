@@ -81,7 +81,7 @@ function AnswerButtonFor({
 	if (side === undefined) return null;
 	if (conversation !== undefined && mainKey !== undefined && conversation !== mainKey) return null;
 	return (
-		<IconButton aria-label={t("open")} hierarchy="tertiary" onClick={() => side.open(AnswerPane)}>
+		<IconButton aria-label={t("open")} density="default" hierarchy="tertiary" onClick={() => side.open(AnswerPane)}>
 			<TaskAltIcon />
 		</IconButton>
 	);
