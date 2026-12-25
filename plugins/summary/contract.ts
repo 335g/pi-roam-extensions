@@ -78,8 +78,9 @@ export type SummaryStarted = Static<typeof SummaryStarted>;
 /**
  * A session's Summary control (`g335g.summary.summary`, served on its worker): `mine` is the calling person's own
  * start comment and summary conversation (each person of a shared session has their own); `comments` lists the main
- * conversation's recent comments (AI answers, people's messages and chat messages, and other senders) newest first
- * for the picker; `find` resolves a comment from selected text or returns the newest comment; `setAnchor` tags the
+ * conversation's recent comments (AI answers, people's messages and chat messages, and other senders) in the
+ * conversation's order — oldest first, newest last, like the transcript — for the picker; `find` resolves a comment
+ * from selected text or returns the newest comment; `setAnchor` tags the
  * calling person's start comment in advance (or clears it); `summarize` reads the comments from a start comment
  * through the newest one — the one given, else the caller's tagged one, else the newest — and starts a hidden
  * conversation that writes their summary as Markdown, keeping every speaker apart. Reading the state, comments and
@@ -95,8 +96,8 @@ export const Summary = summaryPlugin.remote("summary", {
 	state: { mine: SummaryMine },
 	methods: {
 		/**
-		 * Lists up to `limit` (default 30) recent comments of the main conversation, newest first; `before` lists those
-		 * older than that entry.
+		 * Lists up to `limit` (default 30) recent comments of the main conversation, oldest first (the newest last, as
+		 * the transcript shows them); `before` lists those older than that entry, also oldest first.
 		 */
 		comments: method(
 			obj({ limit: opt(int({ min: 1, max: 50 })), before: opt(int({ min: 1 })) }),

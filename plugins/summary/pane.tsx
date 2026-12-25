@@ -113,7 +113,8 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 				if (ticket !== commentsTicket.current) return;
 				setCommentsLoading(false);
 				if (result.kind === "done") {
-					setComments((current) => (before === undefined ? result.value : [...(current ?? []), ...result.value]));
+					// The conversation's order: older comments join above the ones already listed.
+					setComments((current) => (before === undefined ? result.value : [...result.value, ...(current ?? [])]));
 				} else {
 					setCommentsError(result.error);
 				}
@@ -236,7 +237,7 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 
 	let body: ReactNode;
 	if (pickerOpen || anchor === undefined) {
-		const newest = comments?.[0];
+		const newest = comments?.at(-1);
 		body = (
 			<div className={styles.field} data-summary-picker="">
 				<div className={styles.header}>
@@ -261,6 +262,13 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 					</>
 				)}
 				{commentsLoading && comments === undefined ? <p className={styles.note}>{t("pickLoading")}</p> : null}
+				{comments !== undefined && comments.length >= COMMENTS_LIMIT ? (
+					<div>
+						<Button hierarchy="tertiary" onClick={() => loadComments(comments[0]?.entry)}>
+							{commentsLoading ? t("pickLoading") : t("pickLoadOlder")}
+						</Button>
+					</div>
+				) : null}
 				{comments === undefined ? null : comments.length === 0 ? (
 					<p className={styles.note}>{t("pickEmpty")}</p>
 				) : (
@@ -296,13 +304,6 @@ function SummaryBody({ session, main }: { readonly session: SessionId; readonly 
 						))}
 					</div>
 				)}
-				{comments !== undefined && comments.length >= COMMENTS_LIMIT ? (
-					<div>
-						<Button hierarchy="tertiary" onClick={() => loadComments(comments.at(-1)?.entry)}>
-							{commentsLoading ? t("pickLoading") : t("pickLoadOlder")}
-						</Button>
-					</div>
-				) : null}
 			</div>
 		);
 	} else if (waiting) {

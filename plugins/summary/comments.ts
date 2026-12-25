@@ -245,6 +245,7 @@ Write a Markdown summary in the language the comments mostly use.
 
 Rules:
 - Cover the comments from the start comment (the first) through the newest comment (the last).
+- Follow the conversation's flow from earlier to later: the top of the range is the start comment, the bottom the newest comment. When you trace what happened, go in that order.
 - Name the speaker of every point exactly as labelled in the comments (for example "Alice", "Bob", "Agent (AI)", "reviewer (subagent)"). Never attribute one person's words to another, and never merge different people into an unnamed "they". Keep numbered labels such as "Alice #1" and "Alice #2" exactly as given.
 - Keep speakers distinct throughout: show what each person and each AI said, rather than only a blended narrative.
 - Capture what was asked, answered, decided, requested or rejected, who did so, important facts and constraints, what is still open, and the next steps. Note disagreements and uncertainty instead of resolving them.

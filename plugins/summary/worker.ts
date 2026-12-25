@@ -295,7 +295,10 @@ async function scanCommentsDescending(
 	return labelComments(raw.reverse());
 }
 
-/** Lists up to `limit` recent comments of the main conversation, newest first; `before` lists older ones. */
+/**
+ * Lists up to `limit` recent comments of the main conversation in the conversation's order (oldest first, newest
+ * last, like the transcript); `before` lists those older than that entry.
+ */
 async function listComments(
 	conversation: Conversation,
 	limit: number,
@@ -303,7 +306,7 @@ async function listComments(
 	ctx: Context,
 ): Promise<SummaryComment[]> {
 	const comments = await scanCommentsDescending(conversation, before, ctx);
-	return comments.slice(-limit).reverse().map(shownComment);
+	return comments.slice(-limit).map(shownComment);
 }
 
 /** Finds the comment containing `text` (the newest match), or the newest comment when no text is given. */

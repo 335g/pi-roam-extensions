@@ -13,10 +13,11 @@ Summarizes a session's conversation from a chosen start comment through the newe
     the pane does the same. A chip under the composer shows the start comment's speaker and excerpt and clears it
     with ×. Opening the pane then summarizes from the tagged comment.
   - **Chosen when summarizing**: with no tag (or another one), the pane lists the main conversation's recent comments
-    — AI answers, people's messages and chat messages (and other senders' inputs) — newest first, with each speaker's
-    label and an excerpt. Choosing a comment summarizes from it through the newest comment right away and keeps it as
-    the caller's start comment. **Summarize from the newest comment** does the same from the newest one; **Change start
-    comment…** picks another at any time; **Load older comments** walks back further.
+    — AI answers, people's messages and chat messages (and other senders' inputs) — in the conversation's order
+    (oldest first, newest last, as the transcript flows), with each speaker's label and an excerpt. Choosing a comment
+    summarizes from it through the newest comment right away and keeps it as the caller's start comment. **Summarize
+    from the newest comment** does the same from the newest one; **Change start comment…** picks another at any time;
+    **Load older comments** loads earlier comments above the listed ones.
 - **A speaker-separated summary**: the summary runs in a hidden, tool-less conversation (on the session's model,
   never registered on the session's agent thing) whose prompt labels every comment with its speaker and whose
   instructions require every point to name that speaker, never merging different people (two people with the same

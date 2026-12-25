@@ -248,31 +248,32 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 	const main = await mainConversation();
 	await buildConversation(main);
 
-	// The comment list: newest first, AI answers and both people's messages, each speaker labelled.
+	// The comment list: the conversation's order (oldest first, newest last), AI answers and both people's messages,
+	// each speaker labelled.
 	const listed = await commentsOfMain({ limit: 20 });
 	assert.equal(listed.length, 5);
 	assert.deepEqual(
 		listed.map((comment) => ({ speaker: comment.speaker, kind: comment.kind })),
 		[
-			{ speaker: "Agent (AI)", kind: "ai" },
-			{ speaker: "Bob", kind: "person" },
-			{ speaker: "Bob", kind: "person" },
-			{ speaker: "Agent (AI)", kind: "ai" },
 			{ speaker: "Ann", kind: "person" },
+			{ speaker: "Agent (AI)", kind: "ai" },
+			{ speaker: "Bob", kind: "person" },
+			{ speaker: "Bob", kind: "person" },
+			{ speaker: "Agent (AI)", kind: "ai" },
 		],
 	);
-	assert.ok(listed[4]?.excerpt.includes("I am Ann"));
+	assert.ok(listed[0]?.excerpt.includes("I am Ann"));
 	assert.ok(listed[2]?.excerpt.includes("GraphQL"));
-	assert.ok(listed[1]?.excerpt.includes("support both"));
+	assert.ok(listed[3]?.excerpt.includes("support both"));
 	const newestTwo = await commentsOfMain({ limit: 2 });
 	assert.deepEqual(
 		newestTwo.map((comment) => comment.speaker),
-		["Agent (AI)", "Bob"],
+		["Bob", "Agent (AI)"],
 	);
 	const older = await commentsOfMain({ limit: 10, before: listed[2]!.entry });
 	assert.deepEqual(
 		older.map((comment) => comment.speaker),
-		["Agent (AI)", "Ann"],
+		["Ann", "Agent (AI)"],
 	);
 
 	// Finding by selected text: Bob's chat message; the latest comment when no text is given; refusals otherwise.
@@ -285,7 +286,7 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		const control = await ctx.get(Summary, { session });
 		return withTicks(control, "read")!.find({}, ctx);
 	});
-	assert.equal(newest.entry, listed[0]!.entry);
+	assert.equal(newest.entry, listed.at(-1)!.entry);
 	await assert.rejects(
 		() =>
 			as(owner, async (ctx) => {
@@ -302,7 +303,7 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		const read = withTicks(feed, "read")!;
 		return (await read.entries({ order: "ascending", limit: 100 }, ctx)).items.length;
 	});
-	const start = listed[3]!;
+	const start = listed[1]!;
 	const started = await as(owner, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
 		return withTicks(control, "send")!.summarize({ anchor: start.entry }, ctx);
@@ -310,11 +311,11 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 	assert.notEqual(started.conversation, main);
 	assert.equal(started.anchor.entry, start.entry);
 	assert.equal(started.anchor.speaker, "Agent (AI)");
-	assert.equal(started.through, listed[0]!.entry);
+	assert.equal(started.through, listed.at(-1)!.entry);
 	assert.equal(started.count, 4);
 	const ownerState = await mineAs(owner, (value) => value.summary?.conversation === started.conversation);
 	assert.deepEqual(ownerState.anchor, anchorOfComment(start));
-	assert.equal(ownerState.summary?.through, listed[0]!.entry);
+	assert.equal(ownerState.summary?.through, listed.at(-1)!.entry);
 	// Another person's state is untouched.
 	const annEmpty = await mineAs(ann);
 	assert.deepEqual(annEmpty, { anchor: null, summary: null });
@@ -382,11 +383,11 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		const control = await ctx.get(Summary, { session });
 		return withTicks(control, "send")!.summarize({}, ctx);
 	});
-	assert.equal(single.anchor.entry, listed[0]!.entry);
+	assert.equal(single.anchor.entry, listed.at(-1)!.entry);
 	assert.equal(single.count, 1);
 	assert.notEqual(single.conversation, started.conversation);
 	const annState = await mineAs(ann, (value) => value.summary?.conversation === single.conversation);
-	assert.deepEqual(annState.anchor, anchorOfComment(listed[0]!));
+	assert.deepEqual(annState.anchor, anchorOfComment(listed.at(-1)!));
 	await as(ann, async (ctx) => {
 		const feed = await ctx.get(AgentConversation, { session, conversation: single.conversation });
 		const read = withTicks(feed, "read")!;
@@ -410,7 +411,7 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 		return withTicks(control, "send")!.setAnchor({ anchor: bobAnchor }, ctx);
 	});
 	assert.deepEqual(bobPinned, { anchor: bobAnchor, summary: null });
-	assert.equal((await mineAs(ann)).anchor?.entry, listed[0]!.entry);
+	assert.equal((await mineAs(ann)).anchor?.entry, listed.at(-1)!.entry);
 	assert.equal((await mineAs(owner)).anchor?.entry, start.entry);
 
 	// Bob summarizes without an explicit anchor: his tagged comment (the chat message) is the start.
@@ -431,16 +432,16 @@ it("lists comments, finds one by text, and summarizes from a start comment in a 
 	assert.equal(same.summary?.conversation, bobStarted.conversation);
 	const moved = await as(bob, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
-		return withTicks(control, "send")!.setAnchor({ anchor: anchorOfComment(listed[4]!) }, ctx);
+		return withTicks(control, "send")!.setAnchor({ anchor: anchorOfComment(listed[0]!) }, ctx);
 	});
-	assert.equal(moved.anchor?.entry, listed[4]!.entry);
+	assert.equal(moved.anchor?.entry, listed[0]!.entry);
 	assert.equal(moved.summary, null);
 	const cleared = await as(bob, async (ctx) => {
 		const control = await ctx.get(Summary, { session });
 		return withTicks(control, "send")!.setAnchor({ anchor: null }, ctx);
 	});
 	assert.deepEqual(cleared, { anchor: null, summary: null });
-	assert.equal((await mineAs(ann)).anchor?.entry, listed[0]!.entry);
+	assert.equal((await mineAs(ann)).anchor?.entry, listed.at(-1)!.entry);
 
 	// An entry that is not a comment is refused as a start, and changes nothing.
 	await assert.rejects(

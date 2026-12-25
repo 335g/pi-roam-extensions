@@ -9,8 +9,9 @@
   they follow the person across devices and stay separate for every person of a shared session.
 - Both ways to choose the start comment: tag it in advance with the command **Set summary start** (`Mod+Shift+S`,
   from the transcribed selection or the newest comment) or a comment's pin button (shown on the composer's anchor
-  chip, which also clears it), or choose freely when summarizing — the pane's comment list (newest first, with
-  **Load older comments**), **Summarize from the newest comment**, and **Change start comment…**.
+  chip, which also clears it), or choose freely when summarizing — the pane's comment list (in the conversation's
+  order, oldest first and newest last, with **Load older comments** loading earlier ones above), **Summarize from the
+  newest comment**, and **Change start comment…**.
 - A composer button (main conversation only) and the command menu's **Open summary** open the pane; the session list
   shows its working mark (spinner) on the session row while the hidden summary runs, then restores the session's own
   state.
