@@ -9,6 +9,8 @@
 
 ### Changed
 
+- The composer button uses the medium icon-button density, so its hover fill matches the buttons beside it (Chat
+  mode, Send).
 - The person's own bubbles in the side pane use the main transcript's secondary fill, set apart from the assistant's
   answers.
 - The question input starts taller and resizes from the handle above it (drag up to grow, or arrow keys), keeping
