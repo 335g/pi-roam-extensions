@@ -32,7 +32,7 @@ import { expandTaskMention } from "./mention.ts";
 import { comparePromptTasks, isActive, type PromptTask, taskPrompt } from "./prompt.ts";
 
 /** Where a task's id comes from, as the tools' descriptions say it. */
-const TASK_FROM = "`task` from " + agentTool(Workspace.name, "things") + " or an add's answer";
+const TASK_FROM = `\`task\` from ${agentTool(Workspace.name, "things")} or an add's answer`;
 
 /** The installed names of the tools the prompt and mention refer to. */
 const ADD_TOOL = taskTool("add");

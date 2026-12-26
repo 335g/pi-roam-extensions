@@ -259,7 +259,7 @@ function TaskRow({
 		);
 	return (
 		<li
-			className={status === "done" ? styles.row + " " + styles.doneRow : styles.row}
+			className={status === "done" ? `${styles.row} ${styles.doneRow}` : styles.row}
 			draggable
 			onDragStart={onDragStart}
 			data-todo-task={row.thing}

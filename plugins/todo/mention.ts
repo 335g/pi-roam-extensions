@@ -20,6 +20,6 @@ export function expandTaskMention(
 	const fitted = fitText(mentionOutline(task.title, task.status, task.notes), budget);
 	const content = fitted.text.length > 0 ? [{ type: "text" as const, text: fitted.text }] : [];
 	return fitted.cut
-		? { kind: "expanded", content, cut: "The notes were cut; " + showTool + " gives the whole task." }
+		? { kind: "expanded", content, cut: `The notes were cut; ${showTool} gives the whole task.` }
 		: { kind: "expanded", content };
 }
