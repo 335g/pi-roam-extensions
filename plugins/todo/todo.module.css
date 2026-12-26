@@ -1,0 +1,241 @@
+/* The Todo plugin's page parts: the session header chip, the Tasks pane, the task view and its notes. Elanor tokens only. */
+
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.chip:hover {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.chip [data-todo-count="blocked"] {
+	color: var(--semantic-color-text-warning);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	min-inline-size: 0;
+	block-size: 100%;
+	overflow-y: auto;
+	contain: size;
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.controls {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.addForm {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.input {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	box-sizing: border-box;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	padding: 4px 8px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sectionTitle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.row {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.mark,
+.markButton {
+	flex: 0 0 1.1em;
+	inline-size: 1.1em;
+	padding: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	line-height: inherit;
+	text-align: center;
+}
+
+.markButton {
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.markButton:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.mark[data-todo-mark="blocked"],
+.markButton[data-todo-mark="blocked"] {
+	color: var(--semantic-color-text-warning);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.mark[data-todo-mark="done"],
+.markButton[data-todo-mark="done"] {
+	color: var(--semantic-color-text-positive);
+}
+
+.title {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
+	overflow-wrap: anywhere;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.doneRow .title {
+	color: var(--semantic-color-text-secondary);
+}
+
+.rowError {
+	flex-basis: 100%;
+}
+
+.taskView {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.statusRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.notesTitle {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+.note {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.noteText {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.noteActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.noteChildren {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: var(--semantic-dimension-space-padding-medium);
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.composer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.textarea {
+	box-sizing: border-box;
+	inline-size: 100%;
+	min-block-size: 3.5rem;
+	resize: vertical;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	padding: 6px 8px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.composerActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.muted {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
