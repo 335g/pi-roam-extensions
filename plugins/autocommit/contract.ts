@@ -111,6 +111,8 @@ export type OrganiseNoticeData = {
 	readonly ok: boolean;
 	readonly checkpointCount: number;
 	readonly commitCount: number;
+	/** A summary line of its own (e.g. stranded checkpoints remain); without it the counts decide the summary. */
+	readonly headline?: string;
 	/** One line per event the reorganisation reported, in order. */
 	readonly lines: string[];
 };

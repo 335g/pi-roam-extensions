@@ -13,19 +13,20 @@ import styles from "./notice-row.module.css";
 /** One reorganisation's outcome (see the file's head). */
 export function NoticeRow({ entry }: EntryRendererProps<OrganiseNoticeData>) {
 	const { t } = useMessages(messages);
-	const { ok, checkpointCount, commitCount, lines } = entry.data;
+	const { ok, checkpointCount, commitCount, headline, lines } = entry.data;
 	const summary =
-		checkpointCount > 0 || commitCount > 0
+		headline ??
+		(checkpointCount > 0 || commitCount > 0
 			? t("noticeOrganised", checkpointCount, commitCount)
 			: ok
 				? t("noticeDone")
-				: t("noticeFailed");
+				: t("noticeFailed"));
 	return (
 		<Card className={styles.notice} data-autocommit-notice={ok ? "ok" : "failed"} padded={false}>
 			<div className={styles.head}>
 				<HistoryIcon aria-hidden="true" className={styles.icon} />
 				<span className={styles.label}>{t("noticeTitle")}</span>
-				<span className={ok ? styles.summary : styles.summaryFailed}>{summary}</span>
+				<span className={ok || headline !== undefined ? styles.summary : styles.summaryFailed}>{summary}</span>
 			</div>
 			{lines.length === 0 ? null : (
 				<ul className={styles.details}>

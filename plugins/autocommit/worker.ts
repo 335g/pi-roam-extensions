@@ -59,10 +59,12 @@ import { configFromSettings, isJapanese } from "./src/config.ts";
 import type { ModelRef } from "./src/llm.ts";
 import {
 	checkpointRound,
+	clearPushLeaseFor,
 	type EntryRead,
 	readMessages,
 	reorganiseForPush,
 	reorganisePending,
+	type SessionState,
 	type WorkDeps,
 } from "./src/work.ts";
 
@@ -86,6 +88,7 @@ export default defineFacet((host) => {
 	let currentSettings: () => SettingsValues = () => DEFAULT_SETTINGS;
 	let modelsSeen: Models | undefined;
 	let modelRefSeen: ModelRef | undefined;
+	const sessionState: SessionState = {};
 	let tail: Promise<unknown> = Promise.resolve();
 
 	/** Runs `work` after whatever git work is already under way (one at a time per worker). */
@@ -120,6 +123,7 @@ export default defineFacet((host) => {
 			models,
 			sessionModel,
 			messages: () => readMessages(read, range),
+			sessionState,
 		});
 
 		const capture = (models: Models, sessionModel: ModelRef | undefined): void => {
@@ -193,6 +197,15 @@ export default defineFacet((host) => {
 			return {
 				hooks: [
 					hook(ToolTask, {
+						afterTool: async (call, _result, api, context) => {
+							if (call.name !== "bash" || !currentSettings().enable) return undefined;
+							const command = typeof call.arguments.command === "string" ? call.arguments.command : "";
+							if (!isGitPushCommand(command)) return undefined;
+							const open = harness.value;
+							if (open === undefined || open.closing) return undefined;
+							await clearPushLeaseFor(open, api.conversationId, context).catch(() => {});
+							return undefined;
+						},
 						beforeTool: async (call, api, context) => {
 							if (call.name !== "bash") return undefined;
 							const settings = currentSettings();
@@ -280,6 +293,7 @@ export default defineFacet((host) => {
 						sessionModel: modelRefSeen,
 						messages: (range) =>
 							readMessages((query, limit, cursor) => conversation.entries(query, limit, cursor, ctx), range),
+						sessionState,
 					};
 					return exclusive(() => reorganisePending(deps, "manual"));
 				},
