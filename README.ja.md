@@ -13,6 +13,7 @@
 | [Bash approvals](./plugins/approvals/README.ja.md) | `g335g.approvals` | 柔軟な bash ルール（パターン、フォルダスコープのブロック、プレイス間の継承）と分かりやすい承認カード・Inbox・回答シート。許可されたコマンドはすぐ実行され、確認が必要なものは人の回答を待ち、拒否されたものは実行されない。 |
 | [Autocommit](./plugins/autocommit/README.ja.md) | `g335g.autocommit` | エージェントの変更をチェックポイントとして自動コミットし、実行終了時に論理的な Conventional Commits へ再編成する。 |
 | [Summary](./plugins/summary/README.ja.md) | `g335g.summary` | 選んだ開始コメントから最新のコメントまでセッションの発言を要約し、話者（人と AI）を区別し続ける。 |
+| [Todo](./plugins/todo/README.ja.md) | `g335g.todo` | 仕事がある場所に住むタスク管理。状態と任意の深さのメモの木を持つタスク kind、エージェントのツールとライブのプロンプト節、mention、全セッションの最小タスクペイン。 |
 
 各プラグインが何を追加し、どんな操作とルールを持つかは、それぞれの README に書いてあります。
 

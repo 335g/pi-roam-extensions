@@ -14,6 +14,7 @@ Pi Roam plugins by 335g. Each folder under `plugins/` is one plugin, built and t
 | [Bash approvals](./plugins/approvals/README.md) | `g335g.approvals` | Flexible bash rules (patterns, folder-scoped blocks, inheritance between places) with a clear approval card, Inbox and answering sheet: allowed commands run at once, asked ones wait for a person, denied ones never run. |
 | [Autocommit](./plugins/autocommit/README.md) | `g335g.autocommit` | Commits the agent's changes as checkpoints, then reorganises them into logical Conventional Commits when the run ends. |
 | [Summary](./plugins/summary/README.md) | `g335g.summary` | Summarizes a session's comments from a chosen start comment through the newest one, keeping every speaker (people and AI) apart. |
+| [Todo](./plugins/todo/README.md) | `g335g.todo` | Tasks that live where the work is: a task kind with a status and notes in a tree, agent tools and a live prompt section, mentions, and a minimal task pane in every session. |
 
 Each plugin's own README covers what it adds, its controls and its rules.
 
