@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
-import { findNewestCheckpointRun } from "../src/checkpoint-range.ts";
+import { findCheckpointRuns, findNewestCheckpointRun } from "../src/checkpoint-range.ts";
 
 const MARKER = "wip(checkpoint):";
 
@@ -29,5 +29,24 @@ void describe("findNewestCheckpointRun", () => {
 	void it("returns null when there is no checkpoint commit", () => {
 		assert.strictEqual(findNewestCheckpointRun(["feat: x", "fix: y"], MARKER), null);
 		assert.strictEqual(findNewestCheckpointRun([], MARKER), null);
+	});
+});
+
+void describe("findCheckpointRuns", () => {
+	void it("lists every run newest first", () => {
+		assert.deepStrictEqual(
+			findCheckpointRuns(
+				["feat: top", `${MARKER} 2`, `${MARKER} 1`, "feat: mid", `${MARKER} old`, "feat: base"],
+				MARKER,
+			),
+			[
+				{ lo: 1, hi: 2 },
+				{ lo: 4, hi: 4 },
+			],
+		);
+	});
+
+	void it("returns an empty list when there is no checkpoint commit", () => {
+		assert.deepStrictEqual(findCheckpointRuns(["feat: x"], MARKER), []);
 	});
 });
