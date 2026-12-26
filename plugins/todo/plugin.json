@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "g335g.todo",
+	"version": "0.1.0",
+	"title": "Todo",
+	"description": "Tasks that live where the work is: a task kind with notes, agent tools and a prompt section, and a minimal task pane in every session.",
+	"requires": ["pi.transcript", "pi.sessions", "pi.mentions", "pi.harness"]
+}
