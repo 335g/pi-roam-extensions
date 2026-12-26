@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { NOTE_MAX, TaskId, TaskKind, TaskNote, TaskStatus, taskTool } from "./contract.ts";
-import { fitText, mentionOutline } from "./notes.ts";
+import { expandTaskMention } from "./mention.ts";
 import { comparePromptTasks, isActive, type PromptTask, taskPrompt } from "./prompt.ts";
 
 /** Where a task's id comes from, as the tools' descriptions say it. */
@@ -69,16 +69,11 @@ export default defineFacet((_host, self) => {
 		expand: async (task, budget) => {
 			const read = withTicks(task, "read");
 			if (read === undefined) return { kind: "unavailable" };
-			const text = mentionOutline(read.name.value, read.status.value, read.notes.value);
-			const fitted = fitText(text, { bytes: budget.bytes, lines: budget.lines });
-			const content = fitted.text.length > 0 ? [{ type: "text" as const, text: fitted.text }] : [];
-			return fitted.cut
-				? {
-						kind: "expanded",
-						content,
-						cut: "The notes were cut; " + SHOW_TOOL + " gives the whole task.",
-					}
-				: { kind: "expanded", content };
+			return expandTaskMention(
+				{ title: read.name.value, status: read.status.value, notes: read.notes.value },
+				budget,
+				SHOW_TOOL,
+			);
 		},
 	});
 });
@@ -103,13 +98,15 @@ function listTasks(things: readonly HeldThing<typeof TaskKind>[], status: TaskSt
 		if (status === undefined ? !isActive(current) : current !== status) continue;
 		tasks.push({ task: held.thing, title: held.ref.name.value, status: current, depth: held.depth });
 	}
-	return tasks.sort(comparePromptTasks).map(({ task, title, status: current }) => ({ task, title, status: current }));
+	return tasks
+		.sort(comparePromptTasks)
+		.map(({ task, title, status: current }) => ({ task: task as TaskId, title, status: current }));
 }
 
 /** `g335g__todo__task__add`: a task in the session or in `workspace`. */
 function add(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "add",
+		name: ADD_TOOL,
 		description:
 			"Adds a task titled `title` in your session, or in `workspace` (" +
 			WORKSPACE_FROM +
@@ -141,7 +138,7 @@ function add(here: SessionObjects["here"]) {
 /** `g335g__todo__task__show`: a task's title, status and notes. */
 function show() {
 	return defineTool({
-		name: "show",
+		name: SHOW_TOOL,
 		description:
 			"Reads a task's `title`, `status` and `notes`, each note `{ note, under, text }` (`under` is its parent's note id, or null for a top-level note) (" +
 			TASK_FROM +
@@ -166,7 +163,7 @@ function show() {
 /** `g335g__todo__task__list`: the tasks visible here, open by default. */
 function list(things: readonly HeldThing<typeof TaskKind>[]) {
 	return defineTool({
-		name: "list",
+		name: LIST_TOOL,
 		description:
 			"Lists the tasks visible here (this session and the places above), open only unless `status` is given. " +
 			"Answers `{ tasks: [{ task, title, status }] }`.",
@@ -182,7 +179,7 @@ function list(things: readonly HeldThing<typeof TaskKind>[]) {
 /** `g335g__todo__task__set`: a task's status. */
 function set() {
 	return defineTool({
-		name: "set",
+		name: SET_TOOL,
 		description:
 			"Sets a task's `status` to todo, doing, blocked or done (" +
 			TASK_FROM +
@@ -204,7 +201,7 @@ function set() {
 /** `g335g__todo__task__note`: a task's note added, or one edited. */
 function note() {
 	return defineTool({
-		name: "note",
+		name: NOTE_TOOL,
 		description:
 			"Adds a note to a task, or edits one: with `note`, replaces that note's text; without it, adds a note under the note `under` when given, else a top-level note (" +
 			TASK_FROM +
